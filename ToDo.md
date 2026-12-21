@@ -37,12 +37,13 @@
 ## Phase 6: Abschluss
 
 
-- [ ] Funktionen testen und Fehler beheben
-- [ ] Minecraft 26.2 unterstützen
-- [ ] Mod für andere Spieler veröffentlichen
-- [ ] Vannila design
-- [ ] einstellbar dass auf bücher trade geht aut.
+(- [ ] Funktionen testen und Fehler beheben)
+(- [ ] Minecraft 26.2 unterstützen)
+(- [ ] Mod für andere Spieler veröffentlichen)
+- [x] Vannila design
 - [ ] Einstellung generell mit was eingeblendet wird
+- [ ] einstellbar dass auf bücher trade geht aut.
+
 
 
 

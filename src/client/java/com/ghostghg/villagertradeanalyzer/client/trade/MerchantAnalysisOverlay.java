@@ -4,48 +4,37 @@ import com.ghostghg.villagertradeanalyzer.client.mixin.AbstractContainerScreenAc
 import com.ghostghg.villagertradeanalyzer.client.mixin.MerchantScreenAccessor;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.ScrollableLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FontDescription;
-import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.WeakHashMap;
 
+/** Vanilla-styled analysis panel rendered beside the merchant container. */
 public final class MerchantAnalysisOverlay {
-	private static final Identifier CLEAN_FONT_ID =
-			Identifier.fromNamespaceAndPath("villager-trade-analyzer", "clean");
-	private static final Style CLEAN_STYLE =
-			Style.EMPTY.withFont(new FontDescription.Resource(CLEAN_FONT_ID));
-	private static final int PANEL_MAX_WIDTH = 260;
-	private static final int PANEL_MIN_WIDTH = 135;
-	private static final int PANEL_MIN_USABLE_WIDTH = 50;
-	private static final int PANEL_SCREEN_MARGIN = 6;
-	private static final int PANEL_TO_SCREEN_GAP = 10;
-	private static final int PANEL_PADDING = 8;
-	private static final int CARD_GAP = 0;
-	private static final int CARD_RADIUS = 7;
-	private static final int CARD_HEADER_HEIGHT = 22;
-	private static final int LINE_GAP = 2;
-	private static final int OUTER_BACKGROUND = 0xEB12141A;
-	private static final int CARD_BACKGROUND = 0xFF191C24;
-	private static final int CARD_BORDER = 0xFF2D3342;
-	private static final int CARD_HEADER = 0xFF222733;
-	private static final int TEXT_PRIMARY = 0xFFF1F5F9;
-	private static final int TEXT_SECONDARY = 0xFF9AA4B2;
-	private static final int ACCENT = 0xFF60A5FA;
-	private static final int GOOD_TEXT = 0xFF22C55E;
-	private static final int GOOD_PILL = 0xFF123A2B;
-	private static final int NORMAL_TEXT = 0xFFFACC15;
-	private static final int NORMAL_PILL = 0xFF3A3318;
-	private static final int BAD_TEXT = 0xFFEF4444;
-	private static final int BAD_PILL = 0xFF3B1D22;
-	private static final int NEUTRAL_PILL = 0xFF252B36;
+	private static final int PREFERRED_WIDTH = 184;
+	private static final int MIN_WIDTH = 120;
+	private static final int GAP = 12;
+	private static final int MARGIN = 4;
+	private static final int EDGE = 0xFF000000;
+	private static final int BODY = 0xFFC6C6C6;
+	private static final int WHITE = 0xFFFFFFFF;
+	private static final int DARK = 0xFF373737;
+	private static final int BOX = 0xFF8B8B8B;
+	private static final int BOX_ALT = 0xFF7F7F7F;
+	private static final int TEXT = 0xFF404040;
+	private static final int SECONDARY = 0xFFA0A0A0;
+	private static final int GOOD = 0xFF00AA00;
+	private static final int BAD = 0xFFAA0000;
+	private static final Identifier TRADE_ARROW = Identifier.withDefaultNamespace("container/villager/trade_arrow");
+	private static final Map<Screen, Integer> SCROLL = new WeakHashMap<>();
 
 	private MerchantAnalysisOverlay() {
 	}
@@ -53,488 +42,454 @@ public final class MerchantAnalysisOverlay {
 	public static void register(Screen screen) {
 		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterForeground(screen)
 				.register(MerchantAnalysisOverlay::render);
+		net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseScroll(screen)
+				.register((current, mouseX, mouseY, horizontalAmount, verticalAmount) ->
+						!handleMouseScroll(current, mouseX, mouseY, verticalAmount));
 	}
 
-	private static void render(
-			Screen screen,
-			GuiGraphicsExtractor graphics
-	) {
-		if (!(screen instanceof MerchantScreen merchantScreen)) {
-			return;
-		}
-
+	private static void render(Screen screen, GuiGraphicsExtractor g) {
+		if (!(screen instanceof MerchantScreen merchantScreen)) return;
 		List<TradeOfferSnapshot> offers = TradeOfferReader.getCurrentOffers();
-		int selectedIndex = ((MerchantScreenAccessor) (Object) merchantScreen)
-				.villagerTradeAnalyzer$getSelectedOfferIndex();
-		if (selectedIndex < 0 || selectedIndex >= offers.size()) {
-			return;
-		}
+		MerchantScreenAccessor merchant = (MerchantScreenAccessor) (Object) merchantScreen;
+		int selected = merchant.villagerTradeAnalyzer$getSelectedOfferIndex();
+		if (selected < 0 || selected >= offers.size()) return;
 
-		MerchantScreenAccessor accessor = (MerchantScreenAccessor) (Object) merchantScreen;
-		AbstractContainerScreenAccessor layoutAccessor =
-				(AbstractContainerScreenAccessor) (Object) merchantScreen;
-		int merchantLeft = layoutAccessor.villagerTradeAnalyzer$getLeftPos();
-		int availableWidth = merchantLeft - PANEL_TO_SCREEN_GAP - PANEL_SCREEN_MARGIN;
-		int desiredPanelWidth = Math.min(
-				PANEL_MAX_WIDTH,
-				Math.max(PANEL_MIN_WIDTH, screen.width / 4)
-		);
-		int panelWidth = Math.min(
-				desiredPanelWidth,
-				Math.min(availableWidth, screen.width - PANEL_SCREEN_MARGIN * 2)
-		);
-		int panelX = merchantLeft - PANEL_TO_SCREEN_GAP - panelWidth;
-		if (availableWidth < PANEL_MIN_USABLE_WIDTH || panelWidth < PANEL_MIN_USABLE_WIDTH) {
-			return;
-		}
-
-		TradeOfferSnapshot offer = offers.get(selectedIndex);
+		AbstractContainerScreenAccessor frame = (AbstractContainerScreenAccessor) (Object) merchantScreen;
+		TradeOfferSnapshot offer = offers.get(selected);
 		Font font = screen.getFont();
-		boolean compact = panelWidth < PANEL_MIN_WIDTH;
-		int outerPadding = compact ? 4 : PANEL_PADDING;
-		int cardPadding = compact ? 4 : PANEL_PADDING;
-		int cardWidth = panelWidth - outerPadding * 2;
-		List<Card> cards = createCards(offer, selectedIndex, offers.size(), compact);
-		prepareCards(cards, font, cardWidth - cardPadding * 2, compact);
+		List<VillagerTradeComparator.BetterOffer> nearby = nearbyOffers(offer);
+		Layout layout = computeLayout(screen.width, screen.height,
+				frame.villagerTradeAnalyzer$getLeftPos(), frame.villagerTradeAnalyzer$getTopPos(),
+				frame.villagerTradeAnalyzer$getImageWidth(), frame.villagerTradeAnalyzer$getImageHeight(),
+				width -> contentHeight(font, width, offer, nearby, false),
+				width -> contentHeight(font, width, offer, nearby, true));
+		if (layout == null) return;
 
-		int panelHeight = cards.stream().mapToInt(Card::height).sum()
-				+ CARD_GAP * (cards.size() - 1) + outerPadding * 2;
-		if (panelHeight > screen.height - PANEL_SCREEN_MARGIN * 2) {
-			return;
-		}
-
-		int scrollOffset = (int) Math.round(accessor.villagerTradeAnalyzer$getTradeArea().getScrollAmount() / 20.0);
-		int visibleRow = selectedIndex - scrollOffset;
-		visibleRow = Math.max(0, Math.min(6, visibleRow));
-		int selectedTradeY = layoutAccessor.villagerTradeAnalyzer$getTopPos() + 28 + visibleRow * 20;
-		int panelY = clamp(
-				selectedTradeY - panelHeight / 2,
-				PANEL_SCREEN_MARGIN,
-				screen.height - panelHeight - PANEL_SCREEN_MARGIN
-		);
-		int panelRight = panelX + panelWidth;
-		drawRoundedRect(
-				graphics,
-				panelX,
-				panelY,
-				panelWidth,
-				panelHeight,
-				10,
-				OUTER_BACKGROUND,
-				CARD_BORDER
-		);
-		drawSpeechPointer(
-				graphics,
-				panelRight,
-				panelY,
-				panelHeight,
-				selectedTradeY,
-				merchantLeft - 1
-		);
-
-		int cardY = panelY + outerPadding;
-		for (Card card : cards) {
-			drawCard(graphics, font, card, panelX + outerPadding, cardY, cardWidth, compact);
-			cardY += card.height() + CARD_GAP;
+		PanelContent content = createContent(font, layout.width(), offer, nearby, layout.compact());
+		int contentHeight = content.height();
+		int maxScroll = Math.max(0, contentHeight - layout.viewportHeight());
+		int scroll = Math.max(0, Math.min(maxScroll, SCROLL.getOrDefault(screen, 0)));
+		SCROLL.put(screen, scroll);
+		int outerHeight = layout.viewportHeight() + 2;
+		drawPanel(g, layout.x(), layout.y(), layout.width(), outerHeight);
+		drawHeader(g, font, layout.x(), layout.y(), layout.width());
+		int bodyX = layout.x() + 5;
+		int bodyY = layout.y() + font.lineHeight + 11;
+		g.enableScissor(layout.x() + 2, bodyY, layout.x() + layout.width() - 2,
+				layout.y() + outerHeight - 2);
+		int contentY = bodyY - scroll;
+		contentY = drawTrade(g, font, bodyX, contentY, layout.width() - 10, offer, layout.compact());
+		contentY += 4;
+		contentY = drawPriceAnalysis(g, font, bodyX, contentY, layout.width() - 10, offer, layout.compact(), content.price());
+		contentY += 4;
+		drawNearbyOffers(g, font, bodyX, contentY, layout.width() - 10, offer, nearby, layout.compact(), content.nearby());
+		g.disableScissor();
+		if (layout.leftOfFrame() && !layout.compact()) {
+			ScrollableLayout tradeArea = merchant.villagerTradeAnalyzer$getTradeArea();
+			int tradeTop = tradeArea.getY();
+			int selectedTop = tradeTop + selected * 20 - (int) Math.round(tradeArea.getScrollAmount());
+			if (selectedTop + 20 > tradeTop && selectedTop < tradeTop + tradeArea.getHeight()) {
+				int targetY = selectedTop + 10;
+				int tradeSectionY = bodyY - scroll + font.lineHeight + 3 + 12;
+				drawConnector(g, layout.x() + layout.width(), tradeSectionY, frame.villagerTradeAnalyzer$getLeftPos() + 5, targetY);
+			}
 		}
 	}
 
-	private static List<Card> createCards(
-			TradeOfferSnapshot offer,
-			int offerIndex,
-			int offerCount,
-			boolean compact
-	) {
-		String tradeDescription = offer.inputs().stream()
-				.map(item -> compact
-						? item.stack().getHoverName().getString()
-						: describeItem(item))
-				.collect(Collectors.joining(" + "))
-				+ "  →  " + (compact
-						? offer.output().stack().getHoverName().getString()
-						: describeItem(offer.output()));
-		Card overview = new Card(
-				compact ? "TRADE" : "Trade Analyzer",
-				ACCENT,
-				List.of(
-						new TextLine("Trade " + (offerIndex + 1) + " / " + offerCount, TEXT_SECONDARY, false),
-						new TextLine(tradeDescription, TEXT_PRIMARY, false)
-				),
-				Optional.empty()
-		);
+	/** Pure geometry decision. A returned rectangle is always inside the window and disjoint from the merchant frame. */
+	private static Layout computeLayout(
+			int screenWidth, int screenHeight, int leftPos, int topPos, int imageWidth, int imageHeight,
+				java.util.function.IntUnaryOperator normalContentHeight,
+				java.util.function.IntUnaryOperator compactContentHeight) {
+		int frameRight = leftPos + imageWidth;
+		int frameBottom = topPos + imageHeight;
+		int rightSpace = Math.max(0, screenWidth - MARGIN - (frameRight + GAP));
+		int leftSpace = Math.max(0, leftPos - GAP - MARGIN);
+		boolean leftSide = leftSpace >= MIN_WIDTH || rightSpace < MIN_WIDTH;
+		int sideSpace = leftSide ? leftSpace : rightSpace;
+		if (sideSpace >= MIN_WIDTH) {
+			int width = Math.min(PREFERRED_WIDTH, sideSpace);
+			int content = normalContentHeight.applyAsInt(width);
+			int viewport = Math.min(content, Math.max(0, screenHeight - 2 * MARGIN - 2));
+			if (viewport > 0) {
+				int x = leftSide ? leftPos - GAP - width : frameRight + GAP;
+				int y = clamp(topPos, MARGIN, screenHeight - viewport - 2 - MARGIN);
+				return checkedLayout(screenWidth, screenHeight, leftPos, topPos, imageWidth, imageHeight,
+						x, y, width, viewport, false, leftSide);
+			}
+		}
 
-		Optional<TradeOfferSnapshot.OriginalPriceRating> rating = offer.originalPriceRating();
-		Optional<VanillaTradePriceMatcher.InputPriceComparison> comparison =
-				offer.referenceMatch().priceComparison()
-						.filter(result -> !result.inputs().isEmpty())
-						.map(result -> result.inputs().get(0));
-		Badge badge = rating
-				.map(value -> compact ? compactBadgeFor(value.rating()) : badgeFor(value.rating()))
-				.orElseGet(() -> compact
-						? new Badge("N/A", TEXT_SECONDARY, NEUTRAL_PILL)
-						: new Badge("NO WIKI MATCH", TEXT_SECONDARY, NEUTRAL_PILL));
-		String inputName = offer.inputs().isEmpty()
-				? "items"
-				: offer.inputs().get(0).stack().getHoverName().getString();
-		String currentAndBase = compact
-				? "Now " + offer.priceModifiers().currentInputCount() + " / Base "
-						+ offer.priceModifiers().baseInputCount()
-				: "Current " + offer.priceModifiers().currentInputCount()
-						+ " · Base " + offer.priceModifiers().baseInputCount() + " " + inputName;
-		String wikiRange = comparison
-				.map(input -> compact
-						? "Wiki " + input.referenceRange().description()
-						: "Wiki " + input.referenceRange().description() + " " + input.wikiItem())
+		int windowWidth = screenWidth - 2 * MARGIN;
+		int belowSpace = screenHeight - (frameBottom + GAP) - MARGIN;
+		int aboveSpace = topPos - GAP - MARGIN;
+		if (windowWidth >= MIN_WIDTH && Math.max(belowSpace, aboveSpace) > 0) {
+			int width = Math.min(PREFERRED_WIDTH, windowWidth);
+			int content = normalContentHeight.applyAsInt(width);
+			int available = Math.max(belowSpace, aboveSpace) - 2;
+			int viewport = Math.min(content, available);
+			if (viewport > 0) {
+				int x = clamp(leftPos + (imageWidth - width) / 2, MARGIN, screenWidth - width - MARGIN);
+				int y = belowSpace >= aboveSpace ? frameBottom + GAP : topPos - GAP - viewport - 2;
+				return checkedLayout(screenWidth, screenHeight, leftPos, topPos, imageWidth, imageHeight,
+						x, y, width, viewport, false, false);
+			}
+		}
+
+		// Final compact fallback may use a narrow side or either vertical gap, while still
+		// passing through the same hard window-boundary and non-intersection check.
+		int compactWidth = Math.min(PREFERRED_WIDTH, windowWidth);
+		boolean compactLeft = leftSpace >= 80 || rightSpace < 80;
+		int compactSideSpace = compactLeft ? leftSpace : rightSpace;
+		if (compactSideSpace >= 80) {
+			int width = Math.min(compactWidth, compactSideSpace);
+			int content = compactContentHeight.applyAsInt(width);
+			int viewport = Math.min(content, screenHeight - 2 * MARGIN - 2);
+			if (width >= 80 && viewport > 0) {
+				int x = compactLeft ? leftPos - GAP - width : frameRight + GAP;
+				int y = clamp(topPos, MARGIN, screenHeight - viewport - 2 - MARGIN);
+				Layout result = checkedLayout(screenWidth, screenHeight, leftPos, topPos, imageWidth, imageHeight,
+						x, y, width, viewport, true, compactLeft);
+				if (result != null) return result;
+			}
+		}
+		if (compactWidth >= 80) {
+			int compactContent = compactContentHeight.applyAsInt(compactWidth);
+			int available = Math.max(belowSpace, aboveSpace) - 2;
+			int viewport = Math.min(compactContent, available);
+			if (viewport > 0) {
+				int x = clamp(leftPos + (imageWidth - compactWidth) / 2,
+						MARGIN, screenWidth - compactWidth - MARGIN);
+				int y = belowSpace >= aboveSpace ? frameBottom + GAP : topPos - GAP - viewport - 2;
+				Layout result = checkedLayout(screenWidth, screenHeight, leftPos, topPos, imageWidth, imageHeight,
+						x, y, compactWidth, viewport, true, false);
+				if (result != null) return result;
+			}
+		}
+		return null;
+	}
+
+	private static Layout checkedLayout(int sw, int sh, int left, int top, int iw, int ih,
+			int x, int y, int width, int viewport, boolean compact, boolean leftOfFrame) {
+		int right = x + width;
+		int bottom = y + viewport + 2;
+		boolean intersects = x < left + iw && right > left && y < top + ih && bottom > top;
+		if (x < MARGIN || y < MARGIN || right > sw - MARGIN || bottom > sh - MARGIN || intersects) return null;
+		return new Layout(x, y, width, viewport, compact, leftOfFrame);
+	}
+
+	public static boolean handleMouseScroll(Screen screen, double mouseX, double mouseY, double amount) {
+		if (!(screen instanceof MerchantScreen merchantScreen)) return false;
+		AbstractContainerScreenAccessor frame = (AbstractContainerScreenAccessor) (Object) merchantScreen;
+		MerchantScreenAccessor merchant = (MerchantScreenAccessor) (Object) merchantScreen;
+		List<TradeOfferSnapshot> offers = TradeOfferReader.getCurrentOffers();
+		int selected = merchant.villagerTradeAnalyzer$getSelectedOfferIndex();
+		if (selected < 0 || selected >= offers.size()) return false;
+		Font font = screen.getFont();
+		TradeOfferSnapshot offer = offers.get(selected);
+		List<VillagerTradeComparator.BetterOffer> nearby = nearbyOffers(offer);
+		Layout layout = computeLayout(screen.width, screen.height, frame.villagerTradeAnalyzer$getLeftPos(),
+				frame.villagerTradeAnalyzer$getTopPos(), frame.villagerTradeAnalyzer$getImageWidth(),
+				frame.villagerTradeAnalyzer$getImageHeight(),
+				width -> contentHeight(font, width, offer, nearby, false),
+				width -> contentHeight(font, width, offer, nearby, true));
+		if (layout == null) return false;
+		int content = contentHeight(font, layout.width(), offer, nearby, layout.compact());
+		if (content <= layout.viewportHeight() || mouseX < layout.x() || mouseX >= layout.x() + layout.width()
+				|| mouseY < layout.y() || mouseY >= layout.y() + layout.viewportHeight() + 2) return false;
+		int maxScroll = content - layout.viewportHeight();
+		int next = clamp(SCROLL.getOrDefault(screen, 0) - (int) Math.signum(amount) * 18, 0, maxScroll);
+		SCROLL.put(screen, next);
+		return true;
+	}
+
+	private static int contentHeight(Font font, int width, TradeOfferSnapshot offer,
+			List<VillagerTradeComparator.BetterOffer> nearby, boolean compact) {
+		return createContent(font, width, offer, nearby, compact).height();
+	}
+
+	private static PanelContent createContent(Font font, int width, TradeOfferSnapshot offer,
+			List<VillagerTradeComparator.BetterOffer> nearby, boolean compact) {
+		int priceTextWidth = Math.max(1, width - 22);
+		String current = "Current " + offer.priceModifiers().currentInputCount()
+				+ "   Base " + offer.priceModifiers().baseInputCount();
+		String wiki = offer.originalPriceRating().map(r -> "Wiki " + r.wikiRange().description())
 				.orElse("Wiki range unavailable");
-		Card priceAnalysis = new Card(
-				compact ? "PRICE" : "PRICE ANALYSIS",
-				NORMAL_TEXT,
-				List.of(
-						new TextLine(currentAndBase, TEXT_PRIMARY, false),
-						new TextLine(wikiRange, TEXT_SECONDARY, false)
-				),
-				Optional.of(badge)
-		);
+		List<String> priceLines = compact ? List.of()
+				: wrapLines(font, current, priceTextWidth);
+		List<String> wikiLines = compact ? List.of()
+				: wrapLines(font, wiki, priceTextWidth);
+		int priceBoxHeight = compact ? 22
+				: font.lineHeight + 13 + (priceLines.size() + wikiLines.size()) * (font.lineHeight + 1);
 
-		Card nearbyOffers = new Card(
-				compact ? "NEAR" : "NEARBY OFFERS",
-				ACCENT,
-				List.of(new TextLine(nearbyOfferDescription(offer, compact), TEXT_PRIMARY, false)),
-				Optional.empty()
-		);
-		return List.of(overview, priceAnalysis, nearbyOffers);
+		int nearbyTextWidth = Math.max(1, width - (compact ? 12 : 38));
+		List<List<String>> rows = nearby.stream().map(better -> wrapLines(font,
+				better.currentPrice() + " now (base " + better.basePrice() + ") · " + better.cheaperBy() + " fewer",
+				nearbyTextWidth)).toList();
+		String emptyMessage = TradeOfferReader.getCurrentVillager().isEmpty()
+				? "Open this trade to compare" : "No better offers nearby";
+		List<String> emptyLines = nearby.isEmpty() ? wrapLines(font, emptyMessage, Math.max(1, width - 12)) : List.of();
+		int nearbyBoxHeight;
+		if (compact) {
+			nearbyBoxHeight = Math.max(20, 6 + (nearby.isEmpty() ? emptyLines.size() : rows.get(0).size())
+					* (font.lineHeight + 1));
+		} else if (nearby.isEmpty()) {
+			nearbyBoxHeight = 6 + emptyLines.size() * (font.lineHeight + 1);
+		} else {
+			nearbyBoxHeight = 6 + rows.stream()
+					.mapToInt(lines -> Math.max(20, lines.size() * (font.lineHeight + 1) + 2)).sum();
+		}
+
+		int sectionTitle = font.lineHeight + 3;
+		int bodyHeight = sectionTitle + 24 + 4 + sectionTitle + priceBoxHeight
+				+ 4 + sectionTitle + nearbyBoxHeight;
+		return new PanelContent(font.lineHeight + 11 + bodyHeight + 2,
+				new PriceContent(priceLines, wikiLines, priceBoxHeight),
+				new NearbyContent(rows, emptyLines, nearbyBoxHeight));
 	}
 
-	private static String nearbyOfferDescription(TradeOfferSnapshot offer, boolean compact) {
-		Optional<NearbyVillagerTracker.InteractedVillager> villager =
-				TradeOfferReader.getCurrentVillager();
-		if (villager.isEmpty()) {
-			return compact ? "Open trade to compare." : "Open this trade with a Villager to compare nearby offers.";
-		}
+	private static List<String> wrapLines(Font font, String text, int width) {
+		if (width <= 0 || text.isBlank()) return List.of("");
+		String safe = java.util.Arrays.stream(text.trim().split("\\s+"))
+				.map(word -> font.width(word) > width ? truncate(font, word, width) : word)
+				.collect(java.util.stream.Collectors.joining(" "));
+		return font.split(Component.literal(safe), width).stream()
+				.map(MerchantAnalysisOverlay::plain).toList();
+	}
 
-		VillagerTradeComparator.ComparisonResult comparison =
-				VillagerTradeComparator.compareWithNearbyVillagers(offer, villager.orElseThrow().id());
-		if (comparison.betterOffers().isEmpty()) {
-			return compact ? "No better offers" : "No better offers nearby.";
-		}
+	private static List<VillagerTradeComparator.BetterOffer> nearbyOffers(TradeOfferSnapshot offer) {
+		return TradeOfferReader.getCurrentVillager()
+				.map(v -> VillagerTradeComparator.compareWithNearbyVillagers(offer, v.id()).betterOffers())
+				.orElse(List.of());
+	}
 
-		VillagerTradeComparator.BetterOffer best = comparison.betterOffers().get(0);
-		String inputName = offer.inputs().isEmpty()
-				? "input"
-				: offer.inputs().get(0).stack().getHoverName().getString();
-		String villagerName = best.villagerLabel();
-		int professionStart = villagerName.indexOf(" (");
-		int professionEnd = professionStart < 0
-				? -1
-				: villagerName.indexOf(", ", professionStart);
-		if (professionStart > 0 && professionEnd > professionStart) {
-			String profession = villagerName.substring(professionStart + 2, professionEnd);
-			int namespaceSeparator = profession.indexOf(':');
-			if (namespaceSeparator >= 0) {
-				profession = profession.substring(namespaceSeparator + 1);
+	private static void drawPanel(GuiGraphicsExtractor g, int x, int y, int width, int height) {
+		g.fill(x, y, x + width, y + height, EDGE);
+		g.fill(x + 1, y + 1, x + width - 1, y + height - 1, BODY);
+		g.fill(x + 1, y + 1, x + width - 1, y + 2, WHITE);
+		g.fill(x + 1, y + 1, x + 2, y + height - 1, WHITE);
+		g.fill(x + 1, y + height - 2, x + width - 1, y + height - 1, DARK);
+		g.fill(x + width - 2, y + 1, x + width - 1, y + height - 1, DARK);
+		g.fill(x, y, x + 2, y + 1, EDGE);
+		g.fill(x + width - 2, y, x + width, y + 1, EDGE);
+	}
+
+	private static void drawHeader(GuiGraphicsExtractor g, Font font, int x, int y, int width) {
+		g.text(font, "Trade Analyzer", x + 7, y + 5, TEXT, false);
+		g.fill(x + 5, y + font.lineHeight + 7, x + width - 5, y + font.lineHeight + 8, DARK);
+	}
+
+	private static int drawTrade(GuiGraphicsExtractor g, Font font, int x, int y, int width,
+			TradeOfferSnapshot offer, boolean compact) {
+		drawSectionHeading(g, font, "Trade", x + 2, y);
+		int boxY = y + font.lineHeight + 3;
+		int boxHeight = 24;
+		drawInsetBox(g, x, boxY, width, boxHeight, false);
+		g.enableScissor(x + 1, boxY + 1, x + width - 1, boxY + boxHeight - 1);
+		if (compact && width < 112) {
+			drawInsetText(g, font, truncate(font, offer.description().replace(" -> ", " → "), width - 12),
+					x + 5, boxY + 5, 0xFFFFFFFF, true);
+			g.disableScissor();
+			return boxY + boxHeight;
+		}
+		int slotX = x + 6;
+		int slotY = boxY + 3;
+		for (int i = 0; i < offer.inputs().size(); i++) {
+			drawSlot(g, font, offer.inputs().get(i).stack(), slotX, slotY);
+			slotX += 22;
+			if (i == 0 && offer.inputs().size() > 1) {
+				g.text(font, "+", slotX, slotY + 4, TEXT, false);
+				slotX += 12;
 			}
-			villagerName = villagerName.substring(0, professionStart) + " · " + profession;
 		}
-		return compact
-				? best.currentPrice() + "x · -" + best.cheaperBy() + " · " + villagerName
-				: best.currentPrice() + " " + inputName + " now (base " + best.basePrice() + ") · "
-						+ best.cheaperBy() + " fewer · " + villagerName;
+		g.blitSprite(GuiPipeline.TEXTURED, TRADE_ARROW, slotX + 1, slotY + 5, 10, 9);
+		slotX += 14;
+		drawSlot(g, font, offer.output().stack(), slotX, slotY);
+		g.disableScissor();
+		return boxY + boxHeight;
 	}
 
-	private static String describeItem(TradeItemSnapshot item) {
-		String name = item.stack().getHoverName().getString();
-		if (item.storedEnchantments().isEmpty()) {
-			return item.stack().getCount() + "× " + name;
+	private static int drawPriceAnalysis(GuiGraphicsExtractor g, Font font, int x, int y, int width,
+			TradeOfferSnapshot offer, boolean compact, PriceContent content) {
+		drawSectionHeading(g, font, "Price analysis", x + 2, y);
+		Optional<TradeOfferSnapshot.OriginalPriceRating> rating = offer.originalPriceRating();
+		String label = rating.map(value -> switch (value.rating()) {
+			case PERFECT -> "Perfect price";
+			case GOOD -> "Good deal";
+			case NORMAL -> "Fair price";
+			case BAD -> "Expensive";
+		}).orElse("No wiki match");
+		String prices = "Current " + offer.priceModifiers().currentInputCount()
+				+ "  Base " + offer.priceModifiers().baseInputCount();
+		String wiki = rating.map(value -> "Wiki " + value.wikiRange().description()).orElse("Wiki range unavailable");
+		int inner = width - 12;
+		List<String> lines = content.priceLines();
+		List<String> wikiLines = content.wikiLines();
+		int boxY = y + font.lineHeight + 3;
+		int boxHeight = content.height();
+		drawInsetBox(g, x, boxY, width, boxHeight, false);
+		g.enableScissor(x + 1, boxY + 1, x + width - 1, boxY + boxHeight - 1);
+		int fieldWidth = Math.min(inner, font.width(label) + 10);
+		int fieldX = x + 5;
+		int fieldY = boxY + 4;
+		g.fill(fieldX, fieldY, fieldX + fieldWidth, fieldY + font.lineHeight + 4, DARK);
+		g.fill(fieldX + 1, fieldY + 1, fieldX + fieldWidth - 1, fieldY + font.lineHeight + 3, 0xFF000000);
+		int ratingColor = rating.map(value -> switch (value.rating()) {
+			case PERFECT, GOOD -> 0xFF55FF55;
+			case NORMAL -> 0xFFFFFF55;
+			case BAD -> 0xFFFF5555;
+		}).orElse(0xFFAAAAAA);
+		g.text(font, truncate(font, label, fieldWidth - 8), fieldX + 4, fieldY + 2, ratingColor, true);
+		if (compact) {
+			String currentPrice = "Now " + offer.priceModifiers().currentInputCount() + "/" + offer.priceModifiers().baseInputCount();
+			int priceX = fieldX + fieldWidth + 5;
+			int color = offer.priceModifiers().currentInputCount() < offer.priceModifiers().baseInputCount()
+					? GOOD : offer.priceModifiers().currentInputCount() > offer.priceModifiers().baseInputCount() ? BAD : 0xFFFFFFFF;
+			drawInsetText(g, font, truncate(font, currentPrice, x + width - 5 - priceX), priceX, fieldY + 2, color, true);
+			g.disableScissor();
+			return boxY + boxHeight;
 		}
-		String enchantments = item.storedEnchantments().stream()
-				.map(enchantment -> readableEnchantmentName(enchantment.id())
-						+ " " + enchantment.level())
-				.collect(Collectors.joining(", "));
-		return item.stack().getCount() + "× " + name + " (" + enchantments + ")";
+		int textY = fieldY + font.lineHeight + 7;
+		for (String line : lines) {
+			int delta = offer.priceModifiers().currentInputCount() - offer.priceModifiers().baseInputCount();
+			int color = delta < 0 ? GOOD : delta > 0 ? BAD : 0xFFFFFFFF;
+			drawInsetText(g, font, line, x + 5, textY, color, true);
+			textY += font.lineHeight + 1;
+		}
+		for (String line : wikiLines) {
+			drawInsetText(g, font, line, x + 5, textY, SECONDARY, true);
+			textY += font.lineHeight + 1;
+		}
+		g.disableScissor();
+		return boxY + boxHeight;
 	}
 
-	private static String readableEnchantmentName(String id) {
-		int namespaceSeparator = id.indexOf(':');
-		String path = namespaceSeparator >= 0 ? id.substring(namespaceSeparator + 1) : id;
-		String[] words = path.replace('_', ' ').split("\\s+");
-		StringBuilder name = new StringBuilder();
-		for (String word : words) {
-			if (word.isEmpty()) {
-				continue;
+	private static int drawNearbyOffers(GuiGraphicsExtractor g, Font font, int x, int y, int width,
+			TradeOfferSnapshot offer, List<VillagerTradeComparator.BetterOffer> nearby, boolean compact,
+			NearbyContent content) {
+		drawSectionHeading(g, font, "Nearby offers", x + 2, y);
+		int boxY = y + font.lineHeight + 3;
+		int boxHeight = content.height();
+		drawInsetBox(g, x, boxY, width, boxHeight, false);
+		g.enableScissor(x + 1, boxY + 1, x + width - 1, boxY + boxHeight - 1);
+		if (nearby.isEmpty()) {
+			int textY = boxY + 3;
+			for (String line : content.emptyLines()) {
+				drawInsetText(g, font, line, x + 5, textY, 0xFFFFFFFF, true);
+				textY += font.lineHeight + 1;
 			}
-			if (!name.isEmpty()) {
-				name.append(' ');
+			g.disableScissor();
+			return boxY + boxHeight;
+		}
+		ItemStack icon = offer.inputs().isEmpty() ? ItemStack.EMPTY : offer.inputs().get(0).stack();
+		int rowY = boxY + 3;
+		for (int i = 0; i < Math.min(nearby.size(), compact ? 1 : nearby.size()); i++) {
+			VillagerTradeComparator.BetterOffer better = nearby.get(i);
+			List<String> lines = content.rows().get(i);
+			int rowHeight = compact ? boxHeight - 6 : Math.max(20, lines.size() * (font.lineHeight + 1) + 2);
+			if (i > 0) g.fill(x + 2, rowY - 2, x + width - 2, rowY - 1, DARK);
+			if (!compact && !icon.isEmpty()) drawSlot(g, font, icon, x + 4, rowY);
+			String detail = better.currentPrice() + " now (base " + better.basePrice() + ") · " + better.cheaperBy() + " fewer";
+			int textX = compact ? x + 5 : x + 27;
+			int textY = rowY + Math.max(1, (rowHeight - lines.size() * (font.lineHeight + 1)) / 2);
+			for (String line : lines) {
+				drawInsetText(g, font, line, textX, textY, 0xFFFFFFFF, true);
+				textY += font.lineHeight + 1;
 			}
-			name.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+			rowY += rowHeight;
 		}
-		return name.toString();
+		g.disableScissor();
+		return boxY + boxHeight;
 	}
 
-	private static Badge badgeFor(TradeOfferSnapshot.PriceRating rating) {
-		return switch (rating) {
-			case PERFECT -> new Badge("PERFECT PRICE", GOOD_TEXT, GOOD_PILL);
-			case GOOD -> new Badge("GOOD DEAL", GOOD_TEXT, GOOD_PILL);
-			case NORMAL -> new Badge("FAIR PRICE", NORMAL_TEXT, NORMAL_PILL);
-			case BAD -> new Badge("EXPENSIVE", BAD_TEXT, BAD_PILL);
-		};
+	private static void drawInsetBox(GuiGraphicsExtractor g, int x, int y, int width, int height, boolean alternate) {
+		int fill = alternate ? BOX_ALT : BOX;
+		g.fill(x, y, x + width, y + height, fill);
+		g.fill(x, y, x + width, y + 1, DARK);
+		g.fill(x, y, x + 1, y + height, DARK);
+		g.fill(x, y + height - 1, x + width, y + height, WHITE);
+		g.fill(x + width - 1, y, x + width, y + height, WHITE);
 	}
 
-	private static Badge compactBadgeFor(TradeOfferSnapshot.PriceRating rating) {
-		return switch (rating) {
-			case PERFECT -> new Badge("PERFECT", GOOD_TEXT, GOOD_PILL);
-			case GOOD -> new Badge("GOOD", GOOD_TEXT, GOOD_PILL);
-			case NORMAL -> new Badge("FAIR", NORMAL_TEXT, NORMAL_PILL);
-			case BAD -> new Badge("HIGH", BAD_TEXT, BAD_PILL);
-		};
+	private static void drawConnector(GuiGraphicsExtractor g, int startX, int startY, int tipX, int tipY) {
+		int elbowX = (startX + tipX) / 2;
+		drawHorizontal(g, startX, elbowX, startY, DARK, 3);
+		drawVertical(g, elbowX, startY, tipY, DARK, 3);
+		drawHorizontal(g, elbowX, tipX - 3, tipY, DARK, 3);
+		drawHorizontal(g, startX, elbowX, startY, WHITE, 1);
+		drawVertical(g, elbowX, startY, tipY, WHITE, 1);
+		drawHorizontal(g, elbowX, tipX - 4, tipY, WHITE, 1);
+		// Pixel arrowhead points at the selected trade button's left edge.
+		g.fill(tipX - 7, tipY, tipX + 1, tipY + 1, DARK);
+		g.fill(tipX - 5, tipY - 1, tipX, tipY, DARK);
+		g.fill(tipX - 5, tipY + 1, tipX, tipY + 2, DARK);
+		g.fill(tipX - 3, tipY - 2, tipX, tipY - 1, DARK);
+		g.fill(tipX - 3, tipY + 2, tipX, tipY + 3, DARK);
+		g.fill(tipX - 1, tipY - 3, tipX, tipY - 2, DARK);
+		g.fill(tipX - 1, tipY + 3, tipX, tipY + 4, DARK);
+		g.fill(tipX - 6, tipY, tipX - 1, tipY + 1, WHITE);
+		g.fill(tipX - 4, tipY - 1, tipX - 1, tipY, WHITE);
+		g.fill(tipX - 4, tipY + 1, tipX - 1, tipY + 2, WHITE);
+		g.fill(tipX - 2, tipY - 2, tipX - 1, tipY - 1, WHITE);
+		g.fill(tipX - 2, tipY + 2, tipX - 1, tipY + 3, WHITE);
 	}
 
-	private static int colorFor(TradeOfferSnapshot.PriceRating rating) {
-		return switch (rating) {
-			case PERFECT -> GOOD_TEXT;
-			case GOOD -> GOOD_TEXT;
-			case NORMAL -> NORMAL_TEXT;
-			case BAD -> BAD_TEXT;
-		};
+	private static void drawHorizontal(GuiGraphicsExtractor g, int x1, int x2, int y, int color, int thickness) {
+		int left = Math.min(x1, x2);
+		int right = Math.max(x1, x2) + 1;
+		g.fill(left, y - thickness / 2, right, y - thickness / 2 + thickness, color);
 	}
 
-	private static void prepareCards(List<Card> cards, Font font, int textWidth, boolean compact) {
-		for (Card card : cards) {
-			card.prepare(font, textWidth, compact);
-		}
+	private static void drawVertical(GuiGraphicsExtractor g, int x, int y1, int y2, int color, int thickness) {
+		int top = Math.min(y1, y2);
+		int bottom = Math.max(y1, y2) + 1;
+		g.fill(x - thickness / 2, top, x - thickness / 2 + thickness, bottom, color);
 	}
 
-	private static void drawCard(
-			GuiGraphicsExtractor graphics,
-			Font font,
-			Card card,
-			int x,
-			int y,
-			int width,
-			boolean compact
-	) {
-		int cardPadding = compact ? 4 : PANEL_PADDING;
-		int headerHeight = compact ? 16 : CARD_HEADER_HEIGHT;
-		drawRoundedRect(graphics, x, y, width, card.height(), CARD_RADIUS, CARD_BACKGROUND, CARD_BORDER);
-		drawRoundedRect(
-				graphics,
-				x + 1,
-				y + 1,
-				width - 2,
-				headerHeight,
-				CARD_RADIUS - 1,
-				CARD_HEADER,
-				CARD_HEADER
-		);
-		graphics.fill(x + 1, y + headerHeight - 2, x + width - 1, y + headerHeight, CARD_HEADER);
-		drawText(graphics, font, card.headerText(), x + cardPadding, y + (compact ? 3 : 6), card.headerColor());
-
-		int bodyY = y + headerHeight + (compact ? 5 : 7);
-		if (card.badge().isPresent()) {
-			Badge badge = card.badge().orElseThrow();
-			int badgeHeight = compact ? 14 : 18;
-			int badgePadding = compact ? 4 : 8;
-			int badgeWidth = Math.min(
-					width - cardPadding * 2,
-					font.width(styledText(badge.label(), true)) + badgePadding * 2
-			);
-			drawRoundedRect(
-					graphics,
-					x + cardPadding,
-					bodyY,
-					badgeWidth,
-					badgeHeight,
-					badgeHeight / 2,
-					badge.background(),
-					badge.background()
-			);
-			drawText(
-					graphics,
-					font,
-					badge.text(),
-					x + cardPadding + badgePadding,
-					bodyY + (compact ? 3 : 4),
-					badge.color()
-			);
-			bodyY += compact ? 17 : 23;
-		}
-
-		for (WrappedLine line : card.lines()) {
-			drawText(graphics, font, line.text(), x + cardPadding, bodyY, line.color());
-			bodyY += font.lineHeight + (compact ? 1 : LINE_GAP);
-		}
+	private static void drawSectionHeading(GuiGraphicsExtractor g, Font font, String text, int x, int y) {
+		g.text(font, text, x, y, TEXT, false);
 	}
 
-	private static void drawSpeechPointer(
-			GuiGraphicsExtractor graphics,
-			int panelRight,
-			int panelY,
-			int panelHeight,
-			int targetY,
-			int tipX
-	) {
-		int pointerHalfHeight = 7;
-		int pointerY = clamp(targetY, panelY + 14, panelY + panelHeight - 14);
-		int pointerBase = panelRight - 1;
-		int pointerWidth = Math.max(0, tipX - pointerBase);
-		for (int offsetY = -pointerHalfHeight; offsetY <= pointerHalfHeight; offsetY++) {
-			int rowWidth = (int) Math.round(pointerWidth
-					* (1.0 - Math.abs(offsetY) / (double) (pointerHalfHeight + 1)));
-			if (rowWidth <= 0) {
-				continue;
-			}
-			graphics.fill(pointerBase, pointerY + offsetY, pointerBase + rowWidth, pointerY + offsetY + 1, CARD_BORDER);
-			graphics.fill(
-					pointerBase + 1,
-					pointerY + offsetY,
-					pointerBase + rowWidth - 1,
-					pointerY + offsetY + 1,
-					OUTER_BACKGROUND
-			);
-		}
+	private static void drawInsetText(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color, boolean shadow) {
+		g.text(font, text, x, y, color, shadow);
 	}
 
-	private static void drawRoundedRect(
-			GuiGraphicsExtractor graphics,
-			int x,
-			int y,
-			int width,
-			int height,
-			int radius,
-			int fill,
-			int border
-	) {
-		if (width <= 0 || height <= 0) {
-			return;
-		}
-		drawRoundedShape(graphics, x, y, width, height, radius, border);
-		if (fill != border && width > 2 && height > 2) {
-			drawRoundedShape(graphics, x + 1, y + 1, width - 2, height - 2, radius - 1, fill);
-		}
+	private static void drawSlot(GuiGraphicsExtractor g, Font font, ItemStack stack, int x, int y) {
+		drawInsetBox(g, x, y, 18, 18, false);
+		g.item(stack, x + 1, y + 1);
+		g.itemDecorations(font, stack, x + 1, y + 1);
 	}
 
-	private static void drawRoundedShape(
-			GuiGraphicsExtractor graphics,
-			int x,
-			int y,
-			int width,
-			int height,
-			int radius,
-			int color
-	) {
-		int cornerRadius = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
-		for (int row = 0; row < height; row++) {
-			int inset = 0;
-			if (row < cornerRadius) {
-				inset = cornerRadius - (int) Math.sqrt(
-						cornerRadius * cornerRadius
-								- (cornerRadius - row) * (cornerRadius - row)
-				);
-			} else if (row >= height - cornerRadius) {
-				int distanceFromBottom = height - row - 1;
-				inset = cornerRadius - (int) Math.sqrt(
-						cornerRadius * cornerRadius
-								- (cornerRadius - distanceFromBottom) * (cornerRadius - distanceFromBottom)
-				);
-			}
-			int left = x + inset;
-			int right = x + width - inset;
-			graphics.fill(left, y + row, right, y + row + 1, color);
-		}
+	private static String plain(net.minecraft.util.FormattedCharSequence line) {
+		StringBuilder text = new StringBuilder();
+		line.accept((index, style, codePoint) -> {
+			text.appendCodePoint(codePoint);
+			return true;
+		});
+		return text.toString();
 	}
 
-	private static void drawText(
-			GuiGraphicsExtractor graphics,
-			Font font,
-			FormattedCharSequence text,
-			int x,
-			int y,
-			int color
-	) {
-		graphics.text(font, text, x, y, color, false);
+	private static String truncate(Font font, String text, int maxWidth) {
+		if (maxWidth <= 0) return "";
+		if (font.width(text) <= maxWidth) return text;
+		String suffix = "...";
+		int end = text.length();
+		while (end > 0 && font.width(text.substring(0, end) + suffix) > maxWidth) end--;
+		return text.substring(0, end) + suffix;
 	}
 
-	private static FormattedCharSequence styledText(String text, boolean bold) {
-		Style style = bold ? CLEAN_STYLE.withBold(true) : CLEAN_STYLE;
-		return Component.literal(text).withStyle(style).getVisualOrderText();
+	private static int clamp(int value, int min, int max) {
+		return max < min ? min : Math.max(min, Math.min(max, value));
 	}
 
-	private static int clamp(int value, int minimum, int maximum) {
-		if (maximum < minimum) {
-			return minimum;
-		}
-		return Math.max(minimum, Math.min(maximum, value));
+	private record Layout(int x, int y, int width, int viewportHeight, boolean compact, boolean leftOfFrame) {
 	}
 
-	private record TextLine(String text, int color, boolean bold) {
+	private record PanelContent(int height, PriceContent price, NearbyContent nearby) {
 	}
 
-	private record Badge(String label, int color, int background) {
-		private FormattedCharSequence text() {
-			return styledText(label, true);
-		}
+	private record PriceContent(List<String> priceLines, List<String> wikiLines, int height) {
 	}
 
-	private static final class Card {
-		private final String heading;
-		private final int headerColor;
-		private final List<TextLine> textLines;
-		private final Optional<Badge> badge;
-		private FormattedCharSequence headerText;
-		private List<WrappedLine> lines = List.of();
-		private int height;
-
-		private Card(String heading, int headerColor, List<TextLine> textLines, Optional<Badge> badge) {
-			this.heading = heading;
-			this.headerColor = headerColor;
-			this.textLines = List.copyOf(textLines);
-			this.badge = badge;
-		}
-
-		private void prepare(Font font, int textWidth, boolean compact) {
-			headerText = styledText(heading, true);
-			List<WrappedLine> wrappedLines = new ArrayList<>();
-			for (TextLine textLine : textLines) {
-				for (FormattedCharSequence line : font.split(
-						Component.literal(textLine.text())
-								.withStyle(textLine.bold() ? CLEAN_STYLE.withBold(true) : CLEAN_STYLE),
-						textWidth
-				)) {
-					wrappedLines.add(new WrappedLine(line, textLine.color()));
-				}
-			}
-			lines = List.copyOf(wrappedLines);
-			int badgeHeight = badge.isPresent() ? (compact ? 20 : 23) : 0;
-			int headerHeight = compact ? 16 : CARD_HEADER_HEIGHT;
-			int headerPadding = compact ? 4 : 7;
-			int bottomPadding = compact ? 3 : 8;
-			int lineGap = compact ? 0 : LINE_GAP;
-			int bodyHeight = lines.isEmpty()
-					? 0
-					: lines.size() * font.lineHeight + (lines.size() - 1) * lineGap;
-			height = headerHeight + headerPadding + badgeHeight + bodyHeight + bottomPadding;
-		}
-
-		private int headerColor() {
-			return headerColor;
-		}
-
-		private Optional<Badge> badge() {
-			return badge;
-		}
-
-		private FormattedCharSequence headerText() {
-			return headerText;
-		}
-
-		private List<WrappedLine> lines() {
-			return lines;
-		}
-
-		private int height() {
-			return height;
-		}
-	}
-
-	private record WrappedLine(FormattedCharSequence text, int color) {
+	private record NearbyContent(List<List<String>> rows, List<String> emptyLines, int height) {
 	}
 }

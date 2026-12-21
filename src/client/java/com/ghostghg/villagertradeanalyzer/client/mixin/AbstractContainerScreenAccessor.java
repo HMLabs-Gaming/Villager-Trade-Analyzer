@@ -11,4 +11,10 @@ public interface AbstractContainerScreenAccessor {
 
 	@Accessor("topPos")
 	int villagerTradeAnalyzer$getTopPos();
+
+	@Accessor("imageWidth")
+	int villagerTradeAnalyzer$getImageWidth();
+
+	@Accessor("imageHeight")
+	int villagerTradeAnalyzer$getImageHeight();
 }
