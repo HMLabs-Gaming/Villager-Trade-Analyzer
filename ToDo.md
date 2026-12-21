@@ -42,6 +42,8 @@
 - [ ] Mod für andere Spieler veröffentlichen
 - [ ] Vannila design
 - [ ] einstellbar dass auf bücher trade geht aut.
+- [ ] Einstellung generell mit was eingeblendet wird
+
 
 
 
