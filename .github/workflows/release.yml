@@ -1,0 +1,20 @@
+# Caller example: copy to the consuming mod repository at .github/workflows/release.yml.
+name: Mod Release
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: HMLabs-Gaming/release-workflows/.github/workflows/release-artifacts.yml@main
+    with:
+      project-slug: villager-trade-analyzer
+      modrinth-project-id: rrR0muf8
+      curseforge-project-id: "1875621"
+      java-version: "25"
+      build-command: "bash ./gradlew --no-daemon build"
+      artifacts-json: '[{"path":"build/libs/villager-trade-analyzer-{version}.jar","loader":"fabric"}]'
+    secrets: inherit
