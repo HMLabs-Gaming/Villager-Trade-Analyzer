@@ -1,0 +1,14 @@
+name: "FEATURE: Request"
+description: "Suggest a feature or improvement."
+title: "[FEATURE] "
+labels:
+  - "feature"
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: "Description"
+      description: "Describe the feature or improvement you would like to see."
+      placeholder: "Describe your feature request..."
+    validations:
+      required: true
