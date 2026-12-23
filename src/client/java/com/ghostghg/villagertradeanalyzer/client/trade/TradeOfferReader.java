@@ -111,12 +111,11 @@ public final class TradeOfferReader {
 				autoSelectionHandled = true;
 				if (AnalyzerConfig.get().autoBook && screen instanceof net.minecraft.client.gui.screens.inventory.MerchantScreen merchantScreen) {
 					var accessor = (com.ghostghg.villagertradeanalyzer.client.mixin.MerchantScreenAccessor) (Object) merchantScreen;
-					if (accessor.villagerTradeAnalyzer$getSelectedOfferIndex() < 0) {
-						for (int i = 0; i < menu.getOffers().size(); i++) if (menu.getOffers().get(i).getResult().is(net.minecraft.world.item.Items.ENCHANTED_BOOK)) {
-							accessor.villagerTradeAnalyzer$setScrollOffset(Math.max(0, i - 5));
-							menu.setSelectionHint(i);
-							break;
-						}
+					for (int i = 0; i < menu.getOffers().size(); i++) if (menu.getOffers().get(i).getResult().is(net.minecraft.world.item.Items.ENCHANTED_BOOK)) {
+						accessor.villagerTradeAnalyzer$setScrollOffset(Math.max(0, i - 5));
+						accessor.villagerTradeAnalyzer$setSelectedOfferIndex(i);
+						accessor.villagerTradeAnalyzer$postButtonClick();
+						break;
 					}
 				}
 			}

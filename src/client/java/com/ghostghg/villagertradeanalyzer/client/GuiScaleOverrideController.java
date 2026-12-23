@@ -2,6 +2,7 @@ package com.ghostghg.villagertradeanalyzer.client;
 
 import com.ghostghg.villagertradeanalyzer.VillagerTradeAnalyzer;
 import com.ghostghg.villagertradeanalyzer.layout.PanelLayoutPlanner;
+import com.ghostghg.villagertradeanalyzer.layout.PanelContentLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 
@@ -20,7 +21,8 @@ public final class GuiScaleOverrideController {
 		boolean active = config.enabled && config.makeRoomForPanel == AnalyzerConfig.RoomMode.REDUCE_GUI_SCALE;
 		PanelLayoutPlanner.Decision decision = PanelLayoutPlanner.plan(new PanelLayoutPlanner.Input(
 				client.getWindow().getWidth(), client.getWindow().getHeight(), before, 276, 166,
-				active ? PanelLayoutPlanner.Mode.REDUCE_GUI_SCALE : PanelLayoutPlanner.Mode.OFF, 184, 120, 130, 12, 8));
+				active ? PanelLayoutPlanner.Mode.REDUCE_GUI_SCALE : PanelLayoutPlanner.Mode.OFF, 184, 120,
+				PanelContentLayout.SCALE_PLANNING_PANEL_HEIGHT, 12, 8));
 		int after = active ? Math.min(before, decision.scale()) : before;
 		String key = client.getWindow().getWidth()+"x"+client.getWindow().getHeight()+":"+before+":"+after+":"+config.makeRoomForPanel+":"+decision.placement()+":"+decision.shift();
 		if (!key.equals(lastDecision)) {

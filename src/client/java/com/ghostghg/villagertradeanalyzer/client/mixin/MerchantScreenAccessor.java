@@ -10,9 +10,15 @@ public interface MerchantScreenAccessor {
 	@Accessor("shopItem")
 	int villagerTradeAnalyzer$getSelectedOfferIndex();
 
+	@Accessor("shopItem")
+	void villagerTradeAnalyzer$setSelectedOfferIndex(int index);
+
 	@Accessor("scrollOff")
 	int villagerTradeAnalyzer$getScrollOffset();
 
 	@Accessor("scrollOff")
 	void villagerTradeAnalyzer$setScrollOffset(int offset);
+
+	@Invoker("postButtonClick")
+	void villagerTradeAnalyzer$postButtonClick();
 }
