@@ -84,8 +84,17 @@ public final class VanillaTradePriceMatcher {
 
 	public MatchResult match(TradeOfferSnapshot offer) {
 		List<TradeReference> matches = references.stream()
-				.filter(reference -> reference.matches(offer))
+				.filter(reference -> reference.matches(offer, true))
 				.toList();
+		// Some vanilla offers have had their price multiplier changed between game
+		// versions while their item and quantity range stayed the same. Keep the
+		// multiplier as the preferred discriminator, but recover by the actual trade
+		// contents when it is the only thing preventing a match.
+		if (matches.isEmpty()) {
+			matches = references.stream()
+					.filter(reference -> reference.matches(offer, false))
+					.toList();
+		}
 		Optional<PriceRange> enchantedBookPriceRange = enchantedBookPriceRange(offer, matches);
 		Optional<PriceComparison> priceComparison = matches.size() == 1
 				? Optional.of(comparePrices(offer, matches.get(0), enchantedBookPriceRange))
@@ -358,13 +367,13 @@ public final class VanillaTradePriceMatcher {
 			inputs = List.copyOf(inputs);
 		}
 
-		private boolean matches(TradeOfferSnapshot offer) {
+		private boolean matches(TradeOfferSnapshot offer, boolean checkPriceMultiplier) {
 			if (!output.matches(offer.output().itemId(), offer.output().stack().getCount())
 					|| inputs.size() != offer.inputs().size()
-					|| Float.compare(
+					|| (checkPriceMultiplier && Float.compare(
 							offer.priceModifiers().priceMultiplier(),
 							(float) priceMultiplier
-					) != 0) {
+					) != 0)) {
 				return false;
 			}
 

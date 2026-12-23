@@ -1,5 +1,7 @@
 package com.ghostghg.villagertradeanalyzer.client.trade;
 
+import com.ghostghg.villagertradeanalyzer.client.AnalyzerConfig;
+
 import com.ghostghg.villagertradeanalyzer.VillagerTradeAnalyzer;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
@@ -59,6 +61,7 @@ public final class TradeOfferReader {
 		private final VanillaTradePriceMatcher priceMatcher;
 		private final Optional<NearbyVillagerTracker.InteractedVillager> interactedVillager;
 		private boolean offersRead;
+		private boolean autoSelectionHandled;
 
 		private PendingOfferRead(
 				Minecraft client,
@@ -104,6 +107,20 @@ public final class TradeOfferReader {
 				logOfferChanges(offers);
 			}
 			currentOffers = List.copyOf(offers);
+			if (!autoSelectionHandled) {
+				autoSelectionHandled = true;
+				if (AnalyzerConfig.get().autoBook && screen instanceof net.minecraft.client.gui.screens.inventory.MerchantScreen merchantScreen) {
+					var accessor = (com.ghostghg.villagertradeanalyzer.client.mixin.MerchantScreenAccessor) (Object) merchantScreen;
+					if (!accessor.villagerTradeAnalyzer$hasSelectedTrade()) {
+						for (int i = 0; i < menu.getOffers().size(); i++) if (menu.getOffers().get(i).getResult().is(net.minecraft.world.item.Items.ENCHANTED_BOOK)) {
+							var tradeArea = accessor.villagerTradeAnalyzer$getTradeArea();
+							if (tradeArea != null) tradeArea.setScrollAmount(Math.max(0, (i - 5) * 20));
+							accessor.villagerTradeAnalyzer$selectTrade(i);
+							break;
+						}
+					}
+				}
+			}
 			interactedVillager.ifPresent(villager ->
 					NearbyVillagerTracker.captureTradeOffers(
 							villager,

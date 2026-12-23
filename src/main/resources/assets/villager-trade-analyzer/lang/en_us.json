@@ -1,0 +1,22 @@
+{
+  "key.category.villager-trade-analyzer.main": "Villager Trade Analyzer",
+  "key.villager_trade_analyzer.settings": "Open settings",
+  "villager_trade_analyzer.settings.title": "Villager Trade Analyzer",
+  "villager_trade_analyzer.settings.enabled": "Enable analyzer panel",
+  "villager_trade_analyzer.settings.tradeSection": "Show trade section",
+  "villager_trade_analyzer.settings.priceSection": "Show price analysis section",
+  "villager_trade_analyzer.settings.nearbySection": "Show nearby offers section",
+  "villager_trade_analyzer.settings.autoBook": "Auto-select enchanted book trade",
+  "villager_trade_analyzer.settings.showBookEnchantment": "Show enchantment on books",
+  "villager_trade_analyzer.settings.panelTheme": "Panel theme",
+  "villager_trade_analyzer.settings.theme.auto": "Auto",
+  "villager_trade_analyzer.settings.theme.light": "Light",
+  "villager_trade_analyzer.settings.theme.dark": "Dark",
+  "villager_trade_analyzer.settings.display": "Display",
+  "villager_trade_analyzer.settings.behavior": "Behavior",
+  "villager_trade_analyzer.settings.connector": "Show arrow to selected trade",
+  "villager_trade_analyzer.settings.shiftTradingScreen": "Shift trading screen if space is tight",
+  "villager_trade_analyzer.settings.reset": "Reset to defaults",
+  "options.on": "ON",
+  "options.off": "OFF"
+}

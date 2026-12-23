@@ -56,7 +56,9 @@ public record TradeItemSnapshot(ItemStack stack, List<StoredEnchantmentSnapshot>
 				.map(enchantment -> new StoredEnchantmentSnapshot(
 						enchantment.getRegisteredName(),
 						enchantments.getLevel(enchantment),
-						enchantment.is(EnchantmentTags.DOUBLE_TRADE_PRICE)
+						enchantment.is(EnchantmentTags.DOUBLE_TRADE_PRICE),
+						net.minecraft.world.item.enchantment.Enchantment.getFullname(enchantment, enchantments.getLevel(enchantment)).getString(),
+						enchantment.is(EnchantmentTags.CURSE)
 				))
 				.sorted(Comparator.comparing(StoredEnchantmentSnapshot::id))
 				.toList();

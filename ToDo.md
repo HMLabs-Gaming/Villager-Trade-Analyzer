@@ -41,8 +41,9 @@
 (- [ ] Minecraft 26.2 unterstützen)
 (- [ ] Mod für andere Spieler veröffentlichen)
 - [x] Vannila design
-- [ ] Einstellung generell mit was eingeblendet wird
-- [ ] einstellbar dass auf bücher trade geht aut.
+- [x] Einstellung generell mit was eingeblendet wird
+- [x] einstellbar dass auf bücher trade geht aut.
+- [ ] auf kleineren Bildgrössen ist schlecht
 
 
 

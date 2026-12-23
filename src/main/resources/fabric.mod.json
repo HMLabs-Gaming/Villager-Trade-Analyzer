@@ -22,6 +22,9 @@
 		],
 		"client": [
 			"com.ghostghg.villagertradeanalyzer.client.VillagerTradeAnalyzerClient"
+		],
+		"modmenu": [
+			"com.ghostghg.villagertradeanalyzer.client.ModMenuIntegration"
 		]
 	},
 	"depends": {
@@ -29,5 +32,8 @@
 		"minecraft": "~26.4",
 		"java": ">=25",
 		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
 	}
 }

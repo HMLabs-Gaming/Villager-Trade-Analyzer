@@ -11,6 +11,8 @@ import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import com.ghostghg.villagertradeanalyzer.client.AnalyzerConfig;
+import com.ghostghg.villagertradeanalyzer.client.PanelTheme;
 
 import java.util.List;
 import java.util.Map;
@@ -23,16 +25,6 @@ public final class MerchantAnalysisOverlay {
 	private static final int MIN_WIDTH = 120;
 	private static final int GAP = 12;
 	private static final int MARGIN = 4;
-	private static final int EDGE = 0xFF000000;
-	private static final int BODY = 0xFFC6C6C6;
-	private static final int WHITE = 0xFFFFFFFF;
-	private static final int DARK = 0xFF373737;
-	private static final int BOX = 0xFF8B8B8B;
-	private static final int BOX_ALT = 0xFF7F7F7F;
-	private static final int TEXT = 0xFF404040;
-	private static final int SECONDARY = 0xFFA0A0A0;
-	private static final int GOOD = 0xFF00AA00;
-	private static final int BAD = 0xFFAA0000;
 	private static final Identifier TRADE_ARROW = Identifier.withDefaultNamespace("container/villager/trade_arrow");
 	private static final Map<Screen, Integer> SCROLL = new WeakHashMap<>();
 
@@ -49,6 +41,9 @@ public final class MerchantAnalysisOverlay {
 
 	private static void render(Screen screen, GuiGraphicsExtractor g) {
 		if (!(screen instanceof MerchantScreen merchantScreen)) return;
+		AnalyzerConfig config = AnalyzerConfig.get();
+		PanelTheme theme = PanelTheme.active();
+		if (!config.enabled || (!config.tradeSection && !config.priceSection && !config.nearbySection)) return;
 		List<TradeOfferSnapshot> offers = TradeOfferReader.getCurrentOffers();
 		MerchantScreenAccessor merchant = (MerchantScreenAccessor) (Object) merchantScreen;
 		int selected = merchant.villagerTradeAnalyzer$getSelectedOfferIndex();
@@ -71,27 +66,25 @@ public final class MerchantAnalysisOverlay {
 		int scroll = Math.max(0, Math.min(maxScroll, SCROLL.getOrDefault(screen, 0)));
 		SCROLL.put(screen, scroll);
 		int outerHeight = layout.viewportHeight() + 2;
-		drawPanel(g, layout.x(), layout.y(), layout.width(), outerHeight);
-		drawHeader(g, font, layout.x(), layout.y(), layout.width());
+		drawPanel(g, layout.x(), layout.y(), layout.width(), outerHeight, theme);
+		drawHeader(g, font, layout.x(), layout.y(), layout.width(), theme);
 		int bodyX = layout.x() + 5;
 		int bodyY = layout.y() + font.lineHeight + 11;
 		g.enableScissor(layout.x() + 2, bodyY, layout.x() + layout.width() - 2,
 				layout.y() + outerHeight - 2);
 		int contentY = bodyY - scroll;
-		contentY = drawTrade(g, font, bodyX, contentY, layout.width() - 10, offer, layout.compact());
-		contentY += 4;
-		contentY = drawPriceAnalysis(g, font, bodyX, contentY, layout.width() - 10, offer, layout.compact(), content.price());
-		contentY += 4;
-		drawNearbyOffers(g, font, bodyX, contentY, layout.width() - 10, offer, nearby, layout.compact(), content.nearby());
+		if (config.tradeSection) { contentY = drawTrade(g, font, bodyX, contentY, layout.width() - 10, offer, layout.compact(), theme); contentY += 4; }
+		if (config.priceSection) { contentY = drawPriceAnalysis(g, font, bodyX, contentY, layout.width() - 10, offer, layout.compact(), content.price(), theme); contentY += 4; }
+		if (config.nearbySection) drawNearbyOffers(g, font, bodyX, contentY, layout.width() - 10, offer, nearby, layout.compact(), content.nearby(), theme);
 		g.disableScissor();
-		if (layout.leftOfFrame() && !layout.compact()) {
+		if (config.connector && layout.leftOfFrame() && !layout.compact()) {
 			ScrollableLayout tradeArea = merchant.villagerTradeAnalyzer$getTradeArea();
 			int tradeTop = tradeArea.getY();
 			int selectedTop = tradeTop + selected * 20 - (int) Math.round(tradeArea.getScrollAmount());
 			if (selectedTop + 20 > tradeTop && selectedTop < tradeTop + tradeArea.getHeight()) {
 				int targetY = selectedTop + 10;
-				int tradeSectionY = bodyY - scroll + font.lineHeight + 3 + 12;
-				drawConnector(g, layout.x() + layout.width(), tradeSectionY, frame.villagerTradeAnalyzer$getLeftPos() + 5, targetY);
+				int tradeSectionY = bodyY - scroll + font.lineHeight + 3 + (config.tradeSection ? 12 : 0);
+				drawConnector(g, layout.x() + layout.width(), tradeSectionY, frame.villagerTradeAnalyzer$getLeftPos() + 5, targetY, theme);
 			}
 		}
 	}
@@ -240,8 +233,14 @@ public final class MerchantAnalysisOverlay {
 		}
 
 		int sectionTitle = font.lineHeight + 3;
-		int bodyHeight = sectionTitle + 24 + 4 + sectionTitle + priceBoxHeight
-				+ 4 + sectionTitle + nearbyBoxHeight;
+			AnalyzerConfig c = AnalyzerConfig.get();
+		int tradeHeight = 24;
+		if (c.showBookEnchantment && offer.output().itemId().equals("minecraft:enchanted_book") && !offer.output().storedEnchantments().isEmpty()) {
+			tradeHeight += wrapLines(font, offer.output().storedEnchantments().stream().map(StoredEnchantmentSnapshot::fullName).collect(java.util.stream.Collectors.joining(", ")), Math.max(1, width - 18)).size() * (font.lineHeight + 1) + 2;
+		}
+		int bodyHeight = (c.tradeSection ? sectionTitle + tradeHeight + 4 : 0)
+				+ (c.priceSection ? sectionTitle + priceBoxHeight + (c.nearbySection ? 4 : 0) : 0)
+				+ (c.nearbySection ? sectionTitle + nearbyBoxHeight : 0);
 		return new PanelContent(font.lineHeight + 11 + bodyHeight + 2,
 				new PriceContent(priceLines, wikiLines, priceBoxHeight),
 				new NearbyContent(rows, emptyLines, nearbyBoxHeight));
@@ -262,55 +261,77 @@ public final class MerchantAnalysisOverlay {
 				.orElse(List.of());
 	}
 
-	private static void drawPanel(GuiGraphicsExtractor g, int x, int y, int width, int height) {
-		g.fill(x, y, x + width, y + height, EDGE);
-		g.fill(x + 1, y + 1, x + width - 1, y + height - 1, BODY);
-		g.fill(x + 1, y + 1, x + width - 1, y + 2, WHITE);
-		g.fill(x + 1, y + 1, x + 2, y + height - 1, WHITE);
-		g.fill(x + 1, y + height - 2, x + width - 1, y + height - 1, DARK);
-		g.fill(x + width - 2, y + 1, x + width - 1, y + height - 1, DARK);
-		g.fill(x, y, x + 2, y + 1, EDGE);
-		g.fill(x + width - 2, y, x + width, y + 1, EDGE);
+	private static void drawPanel(GuiGraphicsExtractor g, int x, int y, int width, int height, PanelTheme theme) {
+		g.fill(x, y, x + width, y + height, theme.outline());
+		g.fill(x + 1, y + 1, x + width - 1, y + height - 1, theme.panel());
+		g.fill(x + 1, y + 1, x + width - 1, y + 2, theme.bevelHigh());
+		g.fill(x + 1, y + 1, x + 2, y + height - 1, theme.bevelHigh());
+		g.fill(x + 1, y + height - 2, x + width - 1, y + height - 1, theme.bevelLow());
+		g.fill(x + width - 2, y + 1, x + width - 1, y + height - 1, theme.bevelLow());
+		g.fill(x, y, x + 2, y + 1, theme.outline());
+		g.fill(x + width - 2, y, x + width, y + 1, theme.outline());
 	}
 
-	private static void drawHeader(GuiGraphicsExtractor g, Font font, int x, int y, int width) {
-		g.text(font, "Trade Analyzer", x + 7, y + 5, TEXT, false);
-		g.fill(x + 5, y + font.lineHeight + 7, x + width - 5, y + font.lineHeight + 8, DARK);
+	private static void drawHeader(GuiGraphicsExtractor g, Font font, int x, int y, int width, PanelTheme theme) {
+		g.text(font, "Trade Analyzer", x + 7, y + 5, theme.title(), false);
+		g.fill(x + 5, y + font.lineHeight + 7, x + width - 5, y + font.lineHeight + 8, theme.separator());
+		if (theme == PanelTheme.DARK) g.fill(x + 5, y + font.lineHeight + 8, x + width - 5, y + font.lineHeight + 9, theme.separatorLow());
 	}
 
 	private static int drawTrade(GuiGraphicsExtractor g, Font font, int x, int y, int width,
-			TradeOfferSnapshot offer, boolean compact) {
-		drawSectionHeading(g, font, "Trade", x + 2, y);
+			TradeOfferSnapshot offer, boolean compact, PanelTheme theme) {
+		drawSectionHeading(g, font, "Trade", x + 2, y, theme);
 		int boxY = y + font.lineHeight + 3;
-		int boxHeight = 24;
-		drawInsetBox(g, x, boxY, width, boxHeight, false);
+		AnalyzerConfig config = AnalyzerConfig.get();
+		List<StoredEnchantmentSnapshot> enchantments = config.showBookEnchantment && offer.output().itemId().equals("minecraft:enchanted_book") ? offer.output().storedEnchantments() : List.of();
+		List<String> enchantmentLines = enchantments.isEmpty() ? List.of() : wrapLines(font,
+				enchantments.stream().map(StoredEnchantmentSnapshot::fullName).collect(java.util.stream.Collectors.joining(", ")), Math.max(1, width - 12));
+		int boxHeight = 24 + enchantmentLines.size() * (font.lineHeight + 1) + (enchantmentLines.isEmpty() ? 0 : 2);
+		drawInsetBox(g, x, boxY, width, boxHeight, false, theme);
 		g.enableScissor(x + 1, boxY + 1, x + width - 1, boxY + boxHeight - 1);
 		if (compact && width < 112) {
 			drawInsetText(g, font, truncate(font, offer.description().replace(" -> ", " → "), width - 12),
-					x + 5, boxY + 5, 0xFFFFFFFF, true);
+				x + 5, boxY + 5, theme.text(), true);
+			int compactEnchantmentY = boxY + 25;
+			for (int i = 0; i < enchantments.size(); i++) {
+				StoredEnchantmentSnapshot enchantment = enchantments.get(i);
+				for (String line : wrapLines(font, enchantment.fullName() + (i + 1 < enchantments.size() ? "," : ""), Math.max(1, width - 12))) {
+					drawInsetText(g, font, line, x + 5, compactEnchantmentY, enchantment.curse() ? theme.ratingBad() : theme.text(), true);
+					compactEnchantmentY += font.lineHeight + 1;
+				}
+			}
 			g.disableScissor();
 			return boxY + boxHeight;
 		}
 		int slotX = x + 6;
 		int slotY = boxY + 3;
 		for (int i = 0; i < offer.inputs().size(); i++) {
-			drawSlot(g, font, offer.inputs().get(i).stack(), slotX, slotY);
+			drawSlot(g, font, offer.inputs().get(i).stack(), slotX, slotY, theme);
 			slotX += 22;
 			if (i == 0 && offer.inputs().size() > 1) {
-				g.text(font, "+", slotX, slotY + 4, TEXT, false);
+				g.text(font, "+", slotX, slotY + 4, theme.plus(), false);
 				slotX += 12;
 			}
 		}
 		g.blitSprite(GuiPipeline.TEXTURED, TRADE_ARROW, slotX + 1, slotY + 5, 10, 9);
 		slotX += 14;
-		drawSlot(g, font, offer.output().stack(), slotX, slotY);
+		drawSlot(g, font, offer.output().stack(), slotX, slotY, theme);
+		int enchantY = boxY + 25;
+		for (int i = 0; i < enchantments.size(); i++) {
+			StoredEnchantmentSnapshot enchantment = enchantments.get(i);
+			String label = enchantment.fullName() + (i + 1 < enchantments.size() ? "," : "");
+			for (String line : wrapLines(font, label, Math.max(1, width - 12))) {
+				drawInsetText(g, font, line, x + 5, enchantY, enchantment.curse() ? theme.ratingBad() : theme.text(), true);
+				enchantY += font.lineHeight + 1;
+			}
+		}
 		g.disableScissor();
 		return boxY + boxHeight;
 	}
 
 	private static int drawPriceAnalysis(GuiGraphicsExtractor g, Font font, int x, int y, int width,
-			TradeOfferSnapshot offer, boolean compact, PriceContent content) {
-		drawSectionHeading(g, font, "Price analysis", x + 2, y);
+			TradeOfferSnapshot offer, boolean compact, PriceContent content, PanelTheme theme) {
+		drawSectionHeading(g, font, "Price analysis", x + 2, y, theme);
 		Optional<TradeOfferSnapshot.OriginalPriceRating> rating = offer.originalPriceRating();
 		String label = rating.map(value -> switch (value.rating()) {
 			case PERFECT -> "Perfect price";
@@ -326,24 +347,26 @@ public final class MerchantAnalysisOverlay {
 		List<String> wikiLines = content.wikiLines();
 		int boxY = y + font.lineHeight + 3;
 		int boxHeight = content.height();
-		drawInsetBox(g, x, boxY, width, boxHeight, false);
+		drawInsetBox(g, x, boxY, width, boxHeight, false, theme);
 		g.enableScissor(x + 1, boxY + 1, x + width - 1, boxY + boxHeight - 1);
 		int fieldWidth = Math.min(inner, font.width(label) + 10);
 		int fieldX = x + 5;
 		int fieldY = boxY + 4;
-		g.fill(fieldX, fieldY, fieldX + fieldWidth, fieldY + font.lineHeight + 4, DARK);
-		g.fill(fieldX + 1, fieldY + 1, fieldX + fieldWidth - 1, fieldY + font.lineHeight + 3, 0xFF000000);
+		g.fill(fieldX, fieldY, fieldX + fieldWidth, fieldY + font.lineHeight + 4, theme.ratingBorderHigh());
+		g.fill(fieldX + 1, fieldY + 1, fieldX + fieldWidth - 1, fieldY + font.lineHeight + 3, theme.ratingField());
 		int ratingColor = rating.map(value -> switch (value.rating()) {
-			case PERFECT, GOOD -> 0xFF55FF55;
-			case NORMAL -> 0xFFFFFF55;
-			case BAD -> 0xFFFF5555;
-		}).orElse(0xFFAAAAAA);
+			case PERFECT, GOOD -> theme.ratingPerfect();
+			case NORMAL -> theme.ratingNormal();
+			case BAD -> theme.ratingBad();
+		}).orElse(theme.ratingUnavailable());
+		g.fill(fieldX, fieldY + font.lineHeight + 3, fieldX + fieldWidth, fieldY + font.lineHeight + 4, theme.ratingBorderLow());
+		g.fill(fieldX + fieldWidth - 1, fieldY, fieldX + fieldWidth, fieldY + font.lineHeight + 4, theme.ratingBorderLow());
 		g.text(font, truncate(font, label, fieldWidth - 8), fieldX + 4, fieldY + 2, ratingColor, true);
 		if (compact) {
 			String currentPrice = "Now " + offer.priceModifiers().currentInputCount() + "/" + offer.priceModifiers().baseInputCount();
 			int priceX = fieldX + fieldWidth + 5;
 			int color = offer.priceModifiers().currentInputCount() < offer.priceModifiers().baseInputCount()
-					? GOOD : offer.priceModifiers().currentInputCount() > offer.priceModifiers().baseInputCount() ? BAD : 0xFFFFFFFF;
+					? theme.good() : offer.priceModifiers().currentInputCount() > offer.priceModifiers().baseInputCount() ? theme.bad() : theme.text();
 			drawInsetText(g, font, truncate(font, currentPrice, x + width - 5 - priceX), priceX, fieldY + 2, color, true);
 			g.disableScissor();
 			return boxY + boxHeight;
@@ -351,12 +374,12 @@ public final class MerchantAnalysisOverlay {
 		int textY = fieldY + font.lineHeight + 7;
 		for (String line : lines) {
 			int delta = offer.priceModifiers().currentInputCount() - offer.priceModifiers().baseInputCount();
-			int color = delta < 0 ? GOOD : delta > 0 ? BAD : 0xFFFFFFFF;
+			int color = delta < 0 ? theme.good() : delta > 0 ? theme.bad() : theme.text();
 			drawInsetText(g, font, line, x + 5, textY, color, true);
 			textY += font.lineHeight + 1;
 		}
 		for (String line : wikiLines) {
-			drawInsetText(g, font, line, x + 5, textY, SECONDARY, true);
+			drawInsetText(g, font, line, x + 5, textY, theme.secondary(), true);
 			textY += font.lineHeight + 1;
 		}
 		g.disableScissor();
@@ -365,16 +388,16 @@ public final class MerchantAnalysisOverlay {
 
 	private static int drawNearbyOffers(GuiGraphicsExtractor g, Font font, int x, int y, int width,
 			TradeOfferSnapshot offer, List<VillagerTradeComparator.BetterOffer> nearby, boolean compact,
-			NearbyContent content) {
-		drawSectionHeading(g, font, "Nearby offers", x + 2, y);
+			NearbyContent content, PanelTheme theme) {
+		drawSectionHeading(g, font, "Nearby offers", x + 2, y, theme);
 		int boxY = y + font.lineHeight + 3;
 		int boxHeight = content.height();
-		drawInsetBox(g, x, boxY, width, boxHeight, false);
+		drawInsetBox(g, x, boxY, width, boxHeight, false, theme);
 		g.enableScissor(x + 1, boxY + 1, x + width - 1, boxY + boxHeight - 1);
 		if (nearby.isEmpty()) {
 			int textY = boxY + 3;
 			for (String line : content.emptyLines()) {
-				drawInsetText(g, font, line, x + 5, textY, 0xFFFFFFFF, true);
+				drawInsetText(g, font, line, x + 5, textY, theme.text(), true);
 				textY += font.lineHeight + 1;
 			}
 			g.disableScissor();
@@ -386,13 +409,16 @@ public final class MerchantAnalysisOverlay {
 			VillagerTradeComparator.BetterOffer better = nearby.get(i);
 			List<String> lines = content.rows().get(i);
 			int rowHeight = compact ? boxHeight - 6 : Math.max(20, lines.size() * (font.lineHeight + 1) + 2);
-			if (i > 0) g.fill(x + 2, rowY - 2, x + width - 2, rowY - 1, DARK);
-			if (!compact && !icon.isEmpty()) drawSlot(g, font, icon, x + 4, rowY);
+			if (i > 0) {
+				g.fill(x + 2, rowY - 2, x + width - 2, rowY - 1, theme.separator());
+				if (theme == PanelTheme.DARK) g.fill(x + 2, rowY - 1, x + width - 2, rowY, theme.separatorLow());
+			}
+			if (!compact && !icon.isEmpty()) drawSlot(g, font, icon, x + 4, rowY, theme);
 			String detail = better.currentPrice() + " now (base " + better.basePrice() + ") · " + better.cheaperBy() + " fewer";
 			int textX = compact ? x + 5 : x + 27;
 			int textY = rowY + Math.max(1, (rowHeight - lines.size() * (font.lineHeight + 1)) / 2);
 			for (String line : lines) {
-				drawInsetText(g, font, line, textX, textY, 0xFFFFFFFF, true);
+				drawInsetText(g, font, line, textX, textY, theme.text(), true);
 				textY += font.lineHeight + 1;
 			}
 			rowY += rowHeight;
@@ -401,36 +427,36 @@ public final class MerchantAnalysisOverlay {
 		return boxY + boxHeight;
 	}
 
-	private static void drawInsetBox(GuiGraphicsExtractor g, int x, int y, int width, int height, boolean alternate) {
-		int fill = alternate ? BOX_ALT : BOX;
+	private static void drawInsetBox(GuiGraphicsExtractor g, int x, int y, int width, int height, boolean alternate, PanelTheme theme) {
+		int fill = theme.inset();
 		g.fill(x, y, x + width, y + height, fill);
-		g.fill(x, y, x + width, y + 1, DARK);
-		g.fill(x, y, x + 1, y + height, DARK);
-		g.fill(x, y + height - 1, x + width, y + height, WHITE);
-		g.fill(x + width - 1, y, x + width, y + height, WHITE);
+		g.fill(x, y, x + width, y + 1, theme.insetHigh());
+		g.fill(x, y, x + 1, y + height, theme.insetHigh());
+		g.fill(x, y + height - 1, x + width, y + height, theme.insetLow());
+		g.fill(x + width - 1, y, x + width, y + height, theme.insetLow());
 	}
 
-	private static void drawConnector(GuiGraphicsExtractor g, int startX, int startY, int tipX, int tipY) {
+	private static void drawConnector(GuiGraphicsExtractor g, int startX, int startY, int tipX, int tipY, PanelTheme theme) {
 		int elbowX = (startX + tipX) / 2;
-		drawHorizontal(g, startX, elbowX, startY, DARK, 3);
-		drawVertical(g, elbowX, startY, tipY, DARK, 3);
-		drawHorizontal(g, elbowX, tipX - 3, tipY, DARK, 3);
-		drawHorizontal(g, startX, elbowX, startY, WHITE, 1);
-		drawVertical(g, elbowX, startY, tipY, WHITE, 1);
-		drawHorizontal(g, elbowX, tipX - 4, tipY, WHITE, 1);
+		drawHorizontal(g, startX, elbowX, startY, theme.connectorOutline(), 3);
+		drawVertical(g, elbowX, startY, tipY, theme.connectorOutline(), 3);
+		drawHorizontal(g, elbowX, tipX - 3, tipY, theme.connectorOutline(), 3);
+		drawHorizontal(g, startX, elbowX, startY, theme.connectorFill(), 1);
+		drawVertical(g, elbowX, startY, tipY, theme.connectorFill(), 1);
+		drawHorizontal(g, elbowX, tipX - 4, tipY, theme.connectorFill(), 1);
 		// Pixel arrowhead points at the selected trade button's left edge.
-		g.fill(tipX - 7, tipY, tipX + 1, tipY + 1, DARK);
-		g.fill(tipX - 5, tipY - 1, tipX, tipY, DARK);
-		g.fill(tipX - 5, tipY + 1, tipX, tipY + 2, DARK);
-		g.fill(tipX - 3, tipY - 2, tipX, tipY - 1, DARK);
-		g.fill(tipX - 3, tipY + 2, tipX, tipY + 3, DARK);
-		g.fill(tipX - 1, tipY - 3, tipX, tipY - 2, DARK);
-		g.fill(tipX - 1, tipY + 3, tipX, tipY + 4, DARK);
-		g.fill(tipX - 6, tipY, tipX - 1, tipY + 1, WHITE);
-		g.fill(tipX - 4, tipY - 1, tipX - 1, tipY, WHITE);
-		g.fill(tipX - 4, tipY + 1, tipX - 1, tipY + 2, WHITE);
-		g.fill(tipX - 2, tipY - 2, tipX - 1, tipY - 1, WHITE);
-		g.fill(tipX - 2, tipY + 2, tipX - 1, tipY + 3, WHITE);
+		g.fill(tipX - 7, tipY, tipX + 1, tipY + 1, theme.connectorOutline());
+		g.fill(tipX - 5, tipY - 1, tipX, tipY, theme.connectorOutline());
+		g.fill(tipX - 5, tipY + 1, tipX, tipY + 2, theme.connectorOutline());
+		g.fill(tipX - 3, tipY - 2, tipX, tipY - 1, theme.connectorOutline());
+		g.fill(tipX - 3, tipY + 2, tipX, tipY + 3, theme.connectorOutline());
+		g.fill(tipX - 1, tipY - 3, tipX, tipY - 2, theme.connectorOutline());
+		g.fill(tipX - 1, tipY + 3, tipX, tipY + 4, theme.connectorOutline());
+		g.fill(tipX - 6, tipY, tipX - 1, tipY + 1, theme.connectorFill());
+		g.fill(tipX - 4, tipY - 1, tipX - 1, tipY, theme.connectorFill());
+		g.fill(tipX - 4, tipY + 1, tipX - 1, tipY + 2, theme.connectorFill());
+		g.fill(tipX - 2, tipY - 2, tipX - 1, tipY - 1, theme.connectorFill());
+		g.fill(tipX - 2, tipY + 2, tipX - 1, tipY + 3, theme.connectorFill());
 	}
 
 	private static void drawHorizontal(GuiGraphicsExtractor g, int x1, int x2, int y, int color, int thickness) {
@@ -445,16 +471,20 @@ public final class MerchantAnalysisOverlay {
 		g.fill(x - thickness / 2, top, x - thickness / 2 + thickness, bottom, color);
 	}
 
-	private static void drawSectionHeading(GuiGraphicsExtractor g, Font font, String text, int x, int y) {
-		g.text(font, text, x, y, TEXT, false);
+	private static void drawSectionHeading(GuiGraphicsExtractor g, Font font, String text, int x, int y, PanelTheme theme) {
+		g.text(font, text, x, y, theme.section(), false);
 	}
 
 	private static void drawInsetText(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color, boolean shadow) {
 		g.text(font, text, x, y, color, shadow);
 	}
 
-	private static void drawSlot(GuiGraphicsExtractor g, Font font, ItemStack stack, int x, int y) {
-		drawInsetBox(g, x, y, 18, 18, false);
+	private static void drawSlot(GuiGraphicsExtractor g, Font font, ItemStack stack, int x, int y, PanelTheme theme) {
+		g.fill(x, y, x + 18, y + 18, theme.slot());
+		g.fill(x, y, x + 18, y + 1, theme.insetHigh());
+		g.fill(x, y, x + 1, y + 18, theme.insetHigh());
+		g.fill(x, y + 17, x + 18, y + 18, theme.insetLow());
+		g.fill(x + 17, y, x + 18, y + 18, theme.insetLow());
 		g.item(stack, x + 1, y + 1);
 		g.itemDecorations(font, stack, x + 1, y + 1);
 	}
