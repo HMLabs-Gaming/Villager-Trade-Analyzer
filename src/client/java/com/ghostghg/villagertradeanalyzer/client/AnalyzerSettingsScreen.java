@@ -37,10 +37,10 @@ public final class AnalyzerSettingsScreen extends Screen {
 		int panelBottom = height - margin;
 		bodyTop = top + 28; bodyBottom = panelBottom;
 		String[] fields = behaviorPage ? new String[]{"autoBook"}
-				: new String[]{"enabled", "tradeSection", "showBookEnchantment", "priceSection", "nearbySection", "connector", "shiftTradingScreen", "panelTheme"};
+				: new String[]{"enabled", "tradeSection", "showBookEnchantment", "priceSection", "nearbySection", "connector", "makeRoomForPanel", "panelTheme"};
 		int bodySpace = Math.max(0, bodyBottom - bodyTop);
 		rowHeight = 20; rowGap = 1;
-		contentHeight = fields.length * rowHeight + Math.max(0, fields.length - 1) * rowGap;
+		contentHeight = fields.length * rowHeight + Math.max(0, fields.length - 1) * rowGap + (behaviorPage ? 0 : 11);
 		if (contentHeight > bodySpace) { rowHeight = 16; rowGap = 0; contentHeight = fields.length * rowHeight; }
 		scrolling = contentHeight > bodySpace;
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, contentHeight - bodySpace)));
@@ -48,10 +48,15 @@ public final class AnalyzerSettingsScreen extends Screen {
 		addRenderableWidget(new PageWidget(left, top + 78, sideWidth, 24, false));
 		addRenderableWidget(new PageWidget(left, top + 103, sideWidth, 24, true));
 		for (int i = 0; i < fields.length; i++) {
-			int rowY = bodyTop + i * (rowHeight + rowGap) - scroll;
+			int rowY = bodyTop + i * (rowHeight + rowGap) + (!behaviorPage && i > 6 ? 11 : 0) - scroll;
 			SettingRow row = new SettingRow(mainX + 10, rowY, mainWidth - (scrolling ? 28 : 20), rowHeight, fields[i]);
 			row.setRowVisible(rowY >= bodyTop && rowY + rowHeight <= bodyBottom);
 			rows.add(row); addRenderableWidget(row);
+			if (!behaviorPage && i == 6 && AnalyzerConfig.get().makeRoomForPanel != AnalyzerConfig.RoomMode.OFF) {
+				Component warning = Component.translatable("villager_trade_analyzer.settings.makeRoomForPanel.warning");
+				int warningY = rowY + rowHeight;
+				addRenderableWidget(new WarningWidget(row.getX() + 7, warningY, row.getWidth() - 14, warning));
+			}
 		}
 		int footerWidth = sideWidth - 20;
 		addRenderableWidget(new ActionWidget(left + 10, panelBottom - 48, footerWidth,
@@ -109,6 +114,15 @@ public final class AnalyzerSettingsScreen extends Screen {
 		@Override protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput output) { output.add(net.minecraft.client.gui.narration.NarratedElementType.TITLE, getMessage()); }
 	}
 
+	private final class WarningWidget extends AbstractWidget {
+		WarningWidget(int x, int y, int w, Component message) { super(x, y, w, 10, message); }
+		@Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+			if (!visible) return;
+			g.text(font, "! " + getMessage().getString(), getX(), getY(), 0xFFFFAA00, true);
+		}
+		@Override protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput output) { }
+	}
+
 	private final class ActionWidget extends AbstractWidget {
 		private final Runnable action;
 		ActionWidget(int x, int y, int w, Component label, Runnable action) { super(x, y, w, 20, label); this.action = action; }
@@ -125,12 +139,19 @@ public final class AnalyzerSettingsScreen extends Screen {
 	private final class SettingRow extends AbstractWidget {
 		private final String field;
 		SettingRow(int x, int y, int w, int h, String field) { super(x,y,w,h, Component.translatable("villager_trade_analyzer.settings."+field)); this.field=field; }
-		private boolean value() { AnalyzerConfig c=AnalyzerConfig.get(); return switch(field) { case "enabled"->c.enabled; case "tradeSection"->c.tradeSection; case "showBookEnchantment"->c.showBookEnchantment; case "priceSection"->c.priceSection; case "nearbySection"->c.nearbySection; case "connector"->c.connector; case "shiftTradingScreen"->c.shiftTradingScreen; default->c.autoBook; }; }
+		private boolean value() { AnalyzerConfig c=AnalyzerConfig.get(); return switch(field) { case "enabled"->c.enabled; case "tradeSection"->c.tradeSection; case "showBookEnchantment"->c.showBookEnchantment; case "priceSection"->c.priceSection; case "nearbySection"->c.nearbySection; case "connector"->c.connector; default->c.autoBook; }; }
 		private boolean dependent() { return !field.equals("enabled") && !field.equals("autoBook") && !AnalyzerConfig.get().enabled; }
 		void setRowVisible(boolean visible) { this.visible = visible; }
 		@Override protected boolean isValidClickButton(MouseButtonInfo buttonInfo) { return buttonInfo.isLeftMouse() || field.equals("panelTheme") && buttonInfo.isRightMouse(); }
 		@Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
 			boolean disabled=dependent(); g.fill(getX(),getY(),getX()+getWidth(),getY()+getHeight(),isHovered()?0xFF292929:ROW);
+			if (field.equals("makeRoomForPanel")) {
+				int color = disabled ? 0xFF777777 : 0xFFFFFFFF;
+				g.text(font, getMessage(), getX()+7, getY()+(getHeight()-font.lineHeight)/2, color, true);
+				String value = Component.translatable("villager_trade_analyzer.settings.makeRoomForPanel." + AnalyzerConfig.get().makeRoomForPanel.name().toLowerCase(java.util.Locale.ROOT)).getString();
+				g.text(font, value, getX()+getWidth()-font.width(value)-10, getY()+(getHeight()-font.lineHeight)/2, color, true);
+				return;
+			}
 			if (field.equals("panelTheme")) {
 				String label=getMessage().getString(); int max=Math.max(0,getWidth()-72);
 				while(!label.isEmpty()&&font.width(label)>max) label=label.substring(0,label.length()-1);
@@ -150,13 +171,14 @@ public final class AnalyzerSettingsScreen extends Screen {
 			if(value()) g.fill(bx+2,by+2,bx+8,by+8,disabled?0xFF555555:ACCENT);
 		}
 		@Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+			if(field.equals("makeRoomForPanel")) { if (!dependent()) { AnalyzerConfig.RoomMode[] modes=AnalyzerConfig.RoomMode.values(); int i=AnalyzerConfig.get().makeRoomForPanel.ordinal(); AnalyzerConfig.get().makeRoomForPanel=modes[(i+1)%modes.length]; } return; }
 			if(field.equals("panelTheme")) {
 				if(dependent()) return;
 				PanelTheme.Mode[] modes=PanelTheme.Mode.values(); int index=AnalyzerConfig.get().panelTheme.ordinal();
 				int delta=event.buttonInfo().isRightMouse()?-1:1;
 				AnalyzerConfig.get().panelTheme=modes[(index+delta+modes.length)%modes.length]; return;
 			}
-			if(dependent()) return; AnalyzerConfig c=AnalyzerConfig.get(); switch(field){case "enabled"->c.enabled=!c.enabled;case "tradeSection"->c.tradeSection=!c.tradeSection;case "showBookEnchantment"->c.showBookEnchantment=!c.showBookEnchantment;case "priceSection"->c.priceSection=!c.priceSection;case "nearbySection"->c.nearbySection=!c.nearbySection;case "connector"->c.connector=!c.connector;case "shiftTradingScreen"->c.shiftTradingScreen=!c.shiftTradingScreen;default->c.autoBook=!c.autoBook;}
+			if(dependent()) return; AnalyzerConfig c=AnalyzerConfig.get(); switch(field){case "enabled"->c.enabled=!c.enabled;case "tradeSection"->c.tradeSection=!c.tradeSection;case "showBookEnchantment"->c.showBookEnchantment=!c.showBookEnchantment;case "priceSection"->c.priceSection=!c.priceSection;case "nearbySection"->c.nearbySection=!c.nearbySection;case "connector"->c.connector=!c.connector;default->c.autoBook=!c.autoBook;}
 		}
 		@Override protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput output) { output.add(net.minecraft.client.gui.narration.NarratedElementType.TITLE, getMessage()); }
 	}

@@ -15,7 +15,10 @@
   "villager_trade_analyzer.settings.display": "Display",
   "villager_trade_analyzer.settings.behavior": "Behavior",
   "villager_trade_analyzer.settings.connector": "Show arrow to selected trade",
-  "villager_trade_analyzer.settings.shiftTradingScreen": "Shift trading screen if space is tight",
+  "villager_trade_analyzer.settings.makeRoomForPanel": "Make room for the panel",
+  "villager_trade_analyzer.settings.makeRoomForPanel.off": "Off",
+  "villager_trade_analyzer.settings.makeRoomForPanel.reduce_gui_scale": "Reduce GUI scale",
+  "villager_trade_analyzer.settings.makeRoomForPanel.warning": "May not display correctly with some mods or resource packs.",
   "villager_trade_analyzer.settings.reset": "Reset to defaults",
   "options.on": "ON",
   "options.off": "OFF"

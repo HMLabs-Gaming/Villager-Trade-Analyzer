@@ -13,6 +13,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import com.ghostghg.villagertradeanalyzer.client.AnalyzerConfig;
 import com.ghostghg.villagertradeanalyzer.client.PanelTheme;
+import com.ghostghg.villagertradeanalyzer.layout.PanelLayoutPlanner;
 
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,7 @@ public final class MerchantAnalysisOverlay {
 	private static final int PREFERRED_WIDTH = 184;
 	private static final int MIN_WIDTH = 120;
 	private static final int GAP = 12;
-	private static final int MARGIN = 4;
+	private static final int MARGIN = 8;
 	private static final Identifier TRADE_ARROW = Identifier.withDefaultNamespace("container/villager/trade_arrow");
 	private static final Map<Screen, Integer> SCROLL = new WeakHashMap<>();
 
@@ -56,6 +57,7 @@ public final class MerchantAnalysisOverlay {
 		Layout layout = computeLayout(screen.width, screen.height,
 				frame.villagerTradeAnalyzer$getLeftPos(), frame.villagerTradeAnalyzer$getTopPos(),
 				frame.villagerTradeAnalyzer$getImageWidth(), frame.villagerTradeAnalyzer$getImageHeight(),
+				config.makeRoomForPanel,
 				width -> contentHeight(font, width, offer, nearby, false),
 				width -> contentHeight(font, width, offer, nearby, true));
 		if (layout == null) return;
@@ -92,82 +94,26 @@ public final class MerchantAnalysisOverlay {
 	/** Pure geometry decision. A returned rectangle is always inside the window and disjoint from the merchant frame. */
 	private static Layout computeLayout(
 			int screenWidth, int screenHeight, int leftPos, int topPos, int imageWidth, int imageHeight,
+			AnalyzerConfig.RoomMode mode,
 				java.util.function.IntUnaryOperator normalContentHeight,
 				java.util.function.IntUnaryOperator compactContentHeight) {
-		int frameRight = leftPos + imageWidth;
-		int frameBottom = topPos + imageHeight;
-		int rightSpace = Math.max(0, screenWidth - MARGIN - (frameRight + GAP));
-		int leftSpace = Math.max(0, leftPos - GAP - MARGIN);
-		boolean leftSide = leftSpace >= MIN_WIDTH || rightSpace < MIN_WIDTH;
-		int sideSpace = leftSide ? leftSpace : rightSpace;
-		if (sideSpace >= MIN_WIDTH) {
-			int width = Math.min(PREFERRED_WIDTH, sideSpace);
-			int content = normalContentHeight.applyAsInt(width);
-			int viewport = Math.min(content, Math.max(0, screenHeight - 2 * MARGIN - 2));
-			if (viewport > 0) {
-				int x = leftSide ? leftPos - GAP - width : frameRight + GAP;
-				int y = clamp(topPos, MARGIN, screenHeight - viewport - 2 - MARGIN);
-				return checkedLayout(screenWidth, screenHeight, leftPos, topPos, imageWidth, imageHeight,
-						x, y, width, viewport, false, leftSide);
-			}
+		PanelLayoutPlanner.Mode plannerMode = switch (mode) {
+			case OFF -> PanelLayoutPlanner.Mode.OFF;
+			case REDUCE_GUI_SCALE -> PanelLayoutPlanner.Mode.REDUCE_GUI_SCALE;
+		};
+		PanelLayoutPlanner.Decision decision = PanelLayoutPlanner.plan(new PanelLayoutPlanner.Input(
+				screenWidth, screenHeight, 1, imageWidth, imageHeight, plannerMode,
+				PREFERRED_WIDTH, MIN_WIDTH, 130, GAP, MARGIN));
+		PanelLayoutPlanner.Rect panel = decision.panel();
+		if (panel == null || !panel.inside(screenWidth, screenHeight) || panel.intersects(decision.vanilla())) return null;
+		int content = normalContentHeight.applyAsInt(panel.width());
+		boolean compact = false;
+		if (content > panel.height()) {
+			int compactContent = compactContentHeight.applyAsInt(panel.width());
+			if (compactContent < content) { content = compactContent; compact = true; }
 		}
-
-		int windowWidth = screenWidth - 2 * MARGIN;
-		int belowSpace = screenHeight - (frameBottom + GAP) - MARGIN;
-		int aboveSpace = topPos - GAP - MARGIN;
-		if (windowWidth >= MIN_WIDTH && Math.max(belowSpace, aboveSpace) > 0) {
-			int width = Math.min(PREFERRED_WIDTH, windowWidth);
-			int content = normalContentHeight.applyAsInt(width);
-			int available = Math.max(belowSpace, aboveSpace) - 2;
-			int viewport = Math.min(content, available);
-			if (viewport > 0) {
-				int x = clamp(leftPos + (imageWidth - width) / 2, MARGIN, screenWidth - width - MARGIN);
-				int y = belowSpace >= aboveSpace ? frameBottom + GAP : topPos - GAP - viewport - 2;
-				return checkedLayout(screenWidth, screenHeight, leftPos, topPos, imageWidth, imageHeight,
-						x, y, width, viewport, false, false);
-			}
-		}
-
-		// Final compact fallback may use a narrow side or either vertical gap, while still
-		// passing through the same hard window-boundary and non-intersection check.
-		int compactWidth = Math.min(PREFERRED_WIDTH, windowWidth);
-		boolean compactLeft = leftSpace >= 80 || rightSpace < 80;
-		int compactSideSpace = compactLeft ? leftSpace : rightSpace;
-		if (compactSideSpace >= 80) {
-			int width = Math.min(compactWidth, compactSideSpace);
-			int content = compactContentHeight.applyAsInt(width);
-			int viewport = Math.min(content, screenHeight - 2 * MARGIN - 2);
-			if (width >= 80 && viewport > 0) {
-				int x = compactLeft ? leftPos - GAP - width : frameRight + GAP;
-				int y = clamp(topPos, MARGIN, screenHeight - viewport - 2 - MARGIN);
-				Layout result = checkedLayout(screenWidth, screenHeight, leftPos, topPos, imageWidth, imageHeight,
-						x, y, width, viewport, true, compactLeft);
-				if (result != null) return result;
-			}
-		}
-		if (compactWidth >= 80) {
-			int compactContent = compactContentHeight.applyAsInt(compactWidth);
-			int available = Math.max(belowSpace, aboveSpace) - 2;
-			int viewport = Math.min(compactContent, available);
-			if (viewport > 0) {
-				int x = clamp(leftPos + (imageWidth - compactWidth) / 2,
-						MARGIN, screenWidth - compactWidth - MARGIN);
-				int y = belowSpace >= aboveSpace ? frameBottom + GAP : topPos - GAP - viewport - 2;
-				Layout result = checkedLayout(screenWidth, screenHeight, leftPos, topPos, imageWidth, imageHeight,
-						x, y, compactWidth, viewport, true, false);
-				if (result != null) return result;
-			}
-		}
-		return null;
-	}
-
-	private static Layout checkedLayout(int sw, int sh, int left, int top, int iw, int ih,
-			int x, int y, int width, int viewport, boolean compact, boolean leftOfFrame) {
-		int right = x + width;
-		int bottom = y + viewport + 2;
-		boolean intersects = x < left + iw && right > left && y < top + ih && bottom > top;
-		if (x < MARGIN || y < MARGIN || right > sw - MARGIN || bottom > sh - MARGIN || intersects) return null;
-		return new Layout(x, y, width, viewport, compact, leftOfFrame);
+		boolean left = decision.placement() == PanelLayoutPlanner.Placement.LEFT || decision.placement() == PanelLayoutPlanner.Placement.COMPACT_LEFT;
+		return new Layout(panel.x(), panel.y(), panel.width(), panel.height() - 2, compact, left);
 	}
 
 	public static boolean handleMouseScroll(Screen screen, double mouseX, double mouseY, double amount) {
@@ -183,6 +129,7 @@ public final class MerchantAnalysisOverlay {
 		Layout layout = computeLayout(screen.width, screen.height, frame.villagerTradeAnalyzer$getLeftPos(),
 				frame.villagerTradeAnalyzer$getTopPos(), frame.villagerTradeAnalyzer$getImageWidth(),
 				frame.villagerTradeAnalyzer$getImageHeight(),
+				AnalyzerConfig.get().makeRoomForPanel,
 				width -> contentHeight(font, width, offer, nearby, false),
 				width -> contentHeight(font, width, offer, nearby, true));
 		if (layout == null) return false;
