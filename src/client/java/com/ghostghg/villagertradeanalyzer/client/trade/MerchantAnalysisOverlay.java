@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import com.ghostghg.villagertradeanalyzer.client.AnalyzerConfig;
 import com.ghostghg.villagertradeanalyzer.client.PanelTheme;
 import com.ghostghg.villagertradeanalyzer.layout.PanelLayoutPlanner;
+import com.ghostghg.villagertradeanalyzer.layout.PanelContentLayout;
 
 import java.util.List;
 import java.util.Map;
@@ -79,7 +80,7 @@ public final class MerchantAnalysisOverlay {
 		if (config.priceSection) { contentY = drawPriceAnalysis(g, font, bodyX, contentY, layout.width() - 10, offer, layout.compact(), content.price(), theme); contentY += 4; }
 		if (config.nearbySection) drawNearbyOffers(g, font, bodyX, contentY, layout.width() - 10, offer, nearby, layout.compact(), content.nearby(), theme);
 		g.disableScissor();
-		if (config.connector && layout.leftOfFrame() && !layout.compact()) {
+		if (config.connector && layout.leftOfFrame()) {
 			ScrollableLayout tradeArea = merchant.villagerTradeAnalyzer$getTradeArea();
 			int tradeTop = tradeArea.getY();
 			int selectedTop = tradeTop + selected * 20 - (int) Math.round(tradeArea.getScrollAmount());
@@ -101,19 +102,14 @@ public final class MerchantAnalysisOverlay {
 			case OFF -> PanelLayoutPlanner.Mode.OFF;
 			case REDUCE_GUI_SCALE -> PanelLayoutPlanner.Mode.REDUCE_GUI_SCALE;
 		};
-		PanelLayoutPlanner.Decision decision = PanelLayoutPlanner.plan(new PanelLayoutPlanner.Input(
+		PanelContentLayout.Result contentLayout = PanelContentLayout.plan(new PanelContentLayout.Input(
 				screenWidth, screenHeight, 1, imageWidth, imageHeight, plannerMode,
-				PREFERRED_WIDTH, MIN_WIDTH, 130, GAP, MARGIN));
+				PREFERRED_WIDTH, MIN_WIDTH, GAP, MARGIN, normalContentHeight, compactContentHeight));
+		if (contentLayout == null) return null;
+		PanelLayoutPlanner.Decision decision = contentLayout.decision();
 		PanelLayoutPlanner.Rect panel = decision.panel();
-		if (panel == null || !panel.inside(screenWidth, screenHeight) || panel.intersects(decision.vanilla())) return null;
-		int content = normalContentHeight.applyAsInt(panel.width());
-		boolean compact = false;
-		if (content > panel.height()) {
-			int compactContent = compactContentHeight.applyAsInt(panel.width());
-			if (compactContent < content) { content = compactContent; compact = true; }
-		}
 		boolean left = decision.placement() == PanelLayoutPlanner.Placement.LEFT || decision.placement() == PanelLayoutPlanner.Placement.COMPACT_LEFT;
-		return new Layout(panel.x(), panel.y(), panel.width(), panel.height() - 2, compact, left);
+		return new Layout(panel.x(), panel.y(), panel.width(), panel.height() - 2, contentLayout.compact(), left);
 	}
 
 	public static boolean handleMouseScroll(Screen screen, double mouseX, double mouseY, double amount) {
