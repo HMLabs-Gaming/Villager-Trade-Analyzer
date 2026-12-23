@@ -4,8 +4,7 @@ import com.ghostghg.villagertradeanalyzer.client.mixin.AbstractContainerScreenAc
 import com.ghostghg.villagertradeanalyzer.client.mixin.MerchantScreenAccessor;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
-import net.minecraft.client.gui.components.ScrollableLayout;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.network.chat.Component;
@@ -14,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import com.ghostghg.villagertradeanalyzer.client.AnalyzerConfig;
 import com.ghostghg.villagertradeanalyzer.client.PanelTheme;
 import com.ghostghg.villagertradeanalyzer.layout.PanelLayoutPlanner;
+import com.ghostghg.villagertradeanalyzer.layout.ConnectorArrowGeometry;
 
 import java.util.List;
 import java.util.Map;
@@ -40,7 +40,7 @@ public final class MerchantAnalysisOverlay {
 						!handleMouseScroll(current, mouseX, mouseY, verticalAmount));
 	}
 
-	private static void render(Screen screen, GuiGraphicsExtractor g) {
+	private static void render(Screen screen, GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		if (!(screen instanceof MerchantScreen merchantScreen)) return;
 		AnalyzerConfig config = AnalyzerConfig.get();
 		PanelTheme theme = PanelTheme.active();
@@ -80,13 +80,13 @@ public final class MerchantAnalysisOverlay {
 		if (config.nearbySection) drawNearbyOffers(g, font, bodyX, contentY, layout.width() - 10, offer, nearby, layout.compact(), content.nearby(), theme);
 		g.disableScissor();
 		if (config.connector && layout.leftOfFrame() && !layout.compact()) {
-			ScrollableLayout tradeArea = merchant.villagerTradeAnalyzer$getTradeArea();
-			int tradeTop = tradeArea.getY();
-			int selectedTop = tradeTop + selected * 20 - (int) Math.round(tradeArea.getScrollAmount());
-			if (selectedTop + 20 > tradeTop && selectedTop < tradeTop + tradeArea.getHeight()) {
-				int targetY = selectedTop + 10;
-				int tradeSectionY = bodyY - scroll + font.lineHeight + 3 + (config.tradeSection ? 12 : 0);
-				drawConnector(g, layout.x() + layout.width(), tradeSectionY, frame.villagerTradeAnalyzer$getLeftPos() + 5, targetY, theme);
+			ConnectorArrowGeometry.Rect button = ConnectorArrowGeometry.tradeButton(frame.villagerTradeAnalyzer$getLeftPos(),
+					frame.villagerTradeAnalyzer$getTopPos(), selected, merchant.villagerTradeAnalyzer$getScrollOffset(), 115, 20);
+			int visibleTop = frame.villagerTradeAnalyzer$getTopPos() + 18;
+			if (button.y() + button.height() > visibleTop && button.y() < visibleTop + 7 * 20) {
+				ConnectorArrowGeometry.Geometry arrow = ConnectorArrowGeometry.between(
+						new ConnectorArrowGeometry.Rect(layout.x(), layout.y(), layout.width(), layout.viewportHeight()), button, GAP);
+				drawConnector(g, arrow, theme);
 			}
 		}
 	}
@@ -260,7 +260,7 @@ public final class MerchantAnalysisOverlay {
 				slotX += 12;
 			}
 		}
-		g.blitSprite(GuiPipeline.TEXTURED, TRADE_ARROW, slotX + 1, slotY + 5, 10, 9);
+		g.blitSprite(RenderPipelines.GUI_TEXTURED, TRADE_ARROW, slotX + 1, slotY + 5, 10, 9);
 		slotX += 14;
 		drawSlot(g, font, offer.output().stack(), slotX, slotY, theme);
 		int enchantY = boxY + 25;
@@ -383,39 +383,30 @@ public final class MerchantAnalysisOverlay {
 		g.fill(x + width - 1, y, x + width, y + height, theme.insetLow());
 	}
 
-	private static void drawConnector(GuiGraphicsExtractor g, int startX, int startY, int tipX, int tipY, PanelTheme theme) {
-		int elbowX = (startX + tipX) / 2;
-		drawHorizontal(g, startX, elbowX, startY, theme.connectorOutline(), 3);
-		drawVertical(g, elbowX, startY, tipY, theme.connectorOutline(), 3);
-		drawHorizontal(g, elbowX, tipX - 3, tipY, theme.connectorOutline(), 3);
-		drawHorizontal(g, startX, elbowX, startY, theme.connectorFill(), 1);
-		drawVertical(g, elbowX, startY, tipY, theme.connectorFill(), 1);
-		drawHorizontal(g, elbowX, tipX - 4, tipY, theme.connectorFill(), 1);
-		// Pixel arrowhead points at the selected trade button's left edge.
-		g.fill(tipX - 7, tipY, tipX + 1, tipY + 1, theme.connectorOutline());
-		g.fill(tipX - 5, tipY - 1, tipX, tipY, theme.connectorOutline());
-		g.fill(tipX - 5, tipY + 1, tipX, tipY + 2, theme.connectorOutline());
-		g.fill(tipX - 3, tipY - 2, tipX, tipY - 1, theme.connectorOutline());
-		g.fill(tipX - 3, tipY + 2, tipX, tipY + 3, theme.connectorOutline());
-		g.fill(tipX - 1, tipY - 3, tipX, tipY - 2, theme.connectorOutline());
-		g.fill(tipX - 1, tipY + 3, tipX, tipY + 4, theme.connectorOutline());
-		g.fill(tipX - 6, tipY, tipX - 1, tipY + 1, theme.connectorFill());
-		g.fill(tipX - 4, tipY - 1, tipX - 1, tipY, theme.connectorFill());
-		g.fill(tipX - 4, tipY + 1, tipX - 1, tipY + 2, theme.connectorFill());
-		g.fill(tipX - 2, tipY - 2, tipX - 1, tipY - 1, theme.connectorFill());
-		g.fill(tipX - 2, tipY + 2, tipX - 1, tipY + 3, theme.connectorFill());
+	private static void drawConnector(GuiGraphicsExtractor g, ConnectorArrowGeometry.Geometry arrow, PanelTheme theme) {
+		List<ConnectorArrowGeometry.Point> points = arrow.polyline();
+		for (int i = 1; i < points.size(); i++) {
+			ConnectorArrowGeometry.Point a = points.get(i - 1), b = points.get(i);
+			drawSegment(g, a, b, theme.connectorOutline(), 3);
+		}
+		for (int i = 1; i < points.size(); i++) {
+			ConnectorArrowGeometry.Point a = points.get(i - 1), b = points.get(i);
+			drawSegment(g, a, b, theme.connectorFill(), 1);
+		}
+		List<ConnectorArrowGeometry.Point> head = arrow.arrowhead();
+		for (int i = 0; i < head.size(); i++) drawSegment(g, head.get(i), head.get((i + 1) % head.size()), theme.connectorOutline(), 2);
 	}
 
-	private static void drawHorizontal(GuiGraphicsExtractor g, int x1, int x2, int y, int color, int thickness) {
-		int left = Math.min(x1, x2);
-		int right = Math.max(x1, x2) + 1;
-		g.fill(left, y - thickness / 2, right, y - thickness / 2 + thickness, color);
-	}
-
-	private static void drawVertical(GuiGraphicsExtractor g, int x, int y1, int y2, int color, int thickness) {
-		int top = Math.min(y1, y2);
-		int bottom = Math.max(y1, y2) + 1;
-		g.fill(x - thickness / 2, top, x - thickness / 2 + thickness, bottom, color);
+	private static void drawSegment(GuiGraphicsExtractor g, ConnectorArrowGeometry.Point a, ConnectorArrowGeometry.Point b, int color, int thickness) {
+		int x = a.x(), y = a.y(), dx = Math.abs(b.x() - a.x()), sx = a.x() < b.x() ? 1 : -1;
+		int dy = -Math.abs(b.y() - a.y()), sy = a.y() < b.y() ? 1 : -1, error = dx + dy;
+		while (true) {
+			g.fill(x - thickness / 2, y - thickness / 2, x - thickness / 2 + thickness, y - thickness / 2 + thickness, color);
+			if (x == b.x() && y == b.y()) break;
+			int twice = error * 2;
+			if (twice >= dy) { error += dy; x += sx; }
+			if (twice <= dx) { error += dx; y += sy; }
+		}
 	}
 
 	private static void drawSectionHeading(GuiGraphicsExtractor g, Font font, String text, int x, int y, PanelTheme theme) {

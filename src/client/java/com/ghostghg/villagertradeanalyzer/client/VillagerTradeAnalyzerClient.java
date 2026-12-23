@@ -40,7 +40,11 @@ public class VillagerTradeAnalyzerClient implements ClientModInitializer {
 				GuiScaleOverrideController.tick(client);
 				ScreenEvents.remove(screen).register(removed -> GuiScaleOverrideController.clear(client, GuiScaleOverrideState.Event.CLEAR));
 				ScreenKeyboardEvents.allowKeyPress(screen).register((current, event) -> {
-				if (settingsKey.matches(event)) { client.gui.setScreen(new AnalyzerSettingsScreen(current)); return false; }
+				if (settingsKey.matches(event)) {
+					GuiScaleOverrideController.clear(client, GuiScaleOverrideState.Event.CLEAR);
+					client.gui.setScreen(new AnalyzerSettingsScreen(current));
+					return false;
+				}
 				return true;
 				});
 			}

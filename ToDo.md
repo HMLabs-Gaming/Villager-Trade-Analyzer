@@ -43,9 +43,3 @@
 - [x] Vannila design
 - [x] Einstellung generell mit was eingeblendet wird
 - [x] einstellbar dass auf bücher trade geht aut.
-- [ ] auf kleineren Bildgrössen ist schlecht
-
-
-
-
-
